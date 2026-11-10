@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  小米超级岛 / 焦点通知使用的单色图标（白色剪影，系统岛深色背景展示）。
+  番茄轮廓 + 顶部叶片，1024 视口按 108dp 输出，保持与通知小图标一致的语言。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 番茄主体（圆角轮廓，中间镂空为环，小尺寸下仍可辨识） -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,26 C35.2,26 20,41.2 20,60 C20,78.8 35.2,94 54,94 C72.8,94 88,78.8 88,60 C88,41.2 72.8,26 54,26 Z M54,34 C68.4,34 80,45.6 80,60 C80,74.4 68.4,86 54,86 C39.6,86 28,74.4 28,60 C28,45.6 39.6,34 54,34 Z" />
+    <!-- 叶片 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,12 C47,12 41,15.4 37.6,20.4 C43.4,19.6 48.6,20.6 52.4,23.2 L54,22 L55.6,23.2 C59.4,20.6 64.6,19.6 70.4,20.4 C67,15.4 61,12 54,12 Z" />
+    <!-- 表盘指针，暗示倒计时 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M54,60 L54,44 M54,60 L66,66" />
+</vector>

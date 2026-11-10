@@ -12,3 +12,6 @@
 /captures
 .externalNativeBuild
 .cxx
+# local build/QA scratch files
+/build_*.log
+docs/xiaomi_qa/ui*.xml

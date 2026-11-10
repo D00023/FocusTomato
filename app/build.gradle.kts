@@ -22,8 +22,15 @@ android {
         applicationId = "com.focus.tomato"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        // 小米超级岛（焦点通知）鉴权用的 App Id：在小米开放平台开通服务后生成。
+        // 写入根目录 gradle.properties 的 xiaomiAppId=xxx 即可注入；未配置为空串，
+        // 非小米设备无影响，小米设备上会降级为普通通知。
+        manifestPlaceholders["xiaomiAppId"] = (project.findProperty("xiaomiAppId") as? String)
+            ?.trim()
+            .orEmpty()
     }
 
     signingConfigs {
@@ -41,6 +48,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            manifestPlaceholders["xiaomiBuildTypeDebug"] = "false"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -52,6 +60,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            manifestPlaceholders["xiaomiBuildTypeDebug"] = "true"
         }
     }
 
