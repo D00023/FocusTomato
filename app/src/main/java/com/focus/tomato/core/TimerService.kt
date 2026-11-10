@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -61,8 +60,6 @@ class TimerService : Service() {
         super.onCreate()
         isRunning = true
         createNotificationChannel()
-        // 小米 HyperOS 2/3 上探测焦点通知 / 超级岛能力，仅用于日志与降级判断。
-        XiaomiIsland.detect(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -245,53 +242,8 @@ class TimerService : Service() {
 
             TimerStatus.IDLE -> Unit
         }
-        val notification = builder.build()
-        // 小米 HyperOS：附加焦点通知 / 超级岛参数（非小米设备/未授权时内部自动跳过）。
-        XiaomiIsland.decorate(this, notification, state, buildIslandActions(state))
-        return notification
+        return builder.build()
     }
-
-    /**
-     * 小米超级岛上的操作按钮：与通知栏动作一致，岛侧只放 2 个（官方建议）。
-     * 按钮本身通过 `miui.focus.actions` Bundle + JSON 的 `actions[].action` 引用。
-     */
-    private fun buildIslandActions(state: TimerUiState): List<Pair<String, Notification.Action>> =
-        when (state.status) {
-            TimerStatus.RUNNING -> listOf(
-                XiaomiIsland.ACTION_PAUSE to islandAction(
-                    android.R.drawable.ic_media_pause,
-                    R.string.notif_action_pause,
-                    TimerActionReceiver.ACTION_PAUSE,
-                ),
-                XiaomiIsland.ACTION_SKIP to islandAction(
-                    android.R.drawable.ic_media_next,
-                    R.string.notif_action_skip,
-                    TimerActionReceiver.ACTION_SKIP,
-                ),
-            )
-
-            TimerStatus.PAUSED -> listOf(
-                XiaomiIsland.ACTION_RESUME to islandAction(
-                    android.R.drawable.ic_media_play,
-                    R.string.notif_action_resume,
-                    TimerActionReceiver.ACTION_RESUME,
-                ),
-                XiaomiIsland.ACTION_SKIP to islandAction(
-                    android.R.drawable.ic_media_next,
-                    R.string.notif_action_skip,
-                    TimerActionReceiver.ACTION_SKIP,
-                ),
-            )
-
-            TimerStatus.IDLE -> emptyList()
-        }
-
-    private fun islandAction(iconRes: Int, titleRes: Int, action: String): Notification.Action =
-        Notification.Action.Builder(
-            Icon.createWithResource(this, iconRes),
-            getString(titleRes),
-            actionIntent(action),
-        ).build()
 
     private fun phaseTitle(phase: Phase): String = when (phase) {
         Phase.FOCUS -> getString(R.string.notif_title_focus)

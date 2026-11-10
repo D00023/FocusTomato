@@ -77,13 +77,6 @@
 - 切换到后台、锁屏、息屏后计时继续；回到应用时进度与通知状态保持一致。
 - 进程被系统回收后重新打开，应用根据本地快照补算离线流逝时间；已结束的阶段会被补录进统计（最多丢失约 5 秒快照窗口内的进度）。
 
-### 小米超级岛 / 焦点通知（HyperOS 2/3）
-
-- 在小米 HyperOS 2（焦点通知）与 HyperOS 3（超级岛）上，计时进行中会把阶段、剩余时间、当前任务与暂停状态同步到状态栏胶囊和通知卡片的实况区域；暂停时倒计时冻结，结束/停止后自动收起。
-- 采用官方「客户端本地实现」：只给普通通知附加 `miui.focus.param` 参数（可选附带图标 Bundle 与动作 Bundle），**不依赖小米推送 SDK、不需要联网、不新增权限**。
-- 应用启动时自动探测系统能力（焦点通知协议版本、岛特性开关、焦点通知权限），日志 tag 为 `XiaomiIsland`；非小米设备、旧版系统或用户未授权时**静默降级为普通常驻通知**，计时与统计行为完全一致。
-- 真机展示前置条件：在小米开放平台开通「小米超级岛」服务并配置 App Id（配置方法见 [7.5 节](#75-小米超级岛hyperos配置)）、设备系统为 HyperOS 2 或 3、用户已允许本应用的实况展示。
-
 ### 数据
 
 - 任务、专注会话记录：SQLite（`SQLiteOpenHelper`，无 Room / KSP）。
@@ -103,7 +96,6 @@
 | 本地数据 | SQLiteOpenHelper（任务、专注会话）、DataStore Preferences（设置） |
 | 构建 | Gradle 8.11.1 + AGP 8.7.3 + JDK 17 |
 | 依赖策略 | 不引入 Hilt / Room / KSP / kapt，不新增第三方 SDK |
-| 小米适配 | HyperOS 焦点通知 / 超级岛：原生通知 extras（`miui.focus.param` / `miui.focus.pics` / `miui.focus.actions`）+ SystemProperties/System 能力探测与降级，无第三方 SDK、无网络 |
 
 ---
 
@@ -282,21 +274,6 @@ keytool -genkeypair -v -keystore release.keystore -alias focustomato ^
 - 正式发布请妥善备份 `.keystore`、别名与密码：同一应用后续升级必须使用同一签名，否则用户无法覆盖安装。
 - Release 产物已开启 R8，提示音通过 `res/raw/keep.xml` 中的 `tools:keep="@raw/*"` 防止被资源压缩误删。
 
-### 7.5 小米超级岛（HyperOS）配置
-
-应用已内置小米 HyperOS 2「焦点通知」与 HyperOS 3「超级岛」的客户端适配，采用官方**客户端本地实现**，不需要集成 MiPush、也不需要联网：
-
-- 构建时通过 `manifestPlaceholders` 注入 `com.xiaomi.xms.APP_ID` 与 `com.xiaomi.xms.BUILD_TYPE_DEBUG`（debug 构建为 `true`、release 为 `false`）。
-- 如需在真机展示实况，请在小米开放平台完成：企业开发者认证、应用在架、开通「小米超级岛」服务、提交场景方案并通过审核，然后把生成的 App Id 配置到工程根目录 `gradle.properties`：
-
-  ```properties
-  xiaomiAppId=你的小米AppId
-  ```
-
-  未配置时占位符为空串：普通设备毫无影响，小米设备自动降级为普通通知。
-- 设备侧需在「设置 → 通知与状态栏 → 实况通知 / 超级岛」中允许本应用的展示；HyperOS 2 显示为焦点通知，HyperOS 3 显示为超级岛。
-- 开发阶段可用小米开放平台提供的按 OAID 设备白名单（最多 10 台、有效期 30 天）在审核通过前验证真机效果。
-
 ---
 
 ## 8. 安装与运行
@@ -341,14 +318,12 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | 版本 | versionCode | 说明 |
 | --- | --- | --- |
 | 1.0.0 | 1 | 首个正式版本：计时器、任务、统计、设置、通知与后台计时、4 种内置提示音、自适应应用图标与启动页 |
-| 1.1.0 | 2 | 新增小米 HyperOS 焦点通知 / 超级岛适配（客户端本地实现、无网络、自动降级），其余功能与 1.0.0 一致 |
 
 ---
 
 ## 11. 相关文档与资源
 
 - [用户手册](docs/用户手册.md)：面向普通用户的完整使用说明与常见问题。
-- [小米应用商店上架操作清单](docs/小米应用商店上架操作清单.md)：企业主体、软著、正式签名、备案口径与小米超级岛开通流程。
 - [架构与协作契约](docs/ARCHITECTURE.md)：模块划分、分层设计、质量要求与开发约定。
 - [图标预览](docs/launcher_icon_preview.png)：安全区、圆形/方圆裁切、主题图标、启动画面与多尺寸可读性。
 - 提示音资源：`app/src/main/res/raw/{bell,chime,wood,digital}.wav`（44.1 kHz / 16 bit / 单声道，峰值约 -3 dBFS）。
@@ -360,26 +335,23 @@ adb shell am start -n com.focus.tomato/.MainActivity
   ```
 ---
 
-## 12. 验证与交付（v1.1.0）
+## 12. 验证与交付（v1.0.0）
 
-本版本已完成构建、单元测试与 Android 运行时（模拟器）验收：
+本版本已完成构建、单元测试与 Android 运行时（模拟器）全流程验收：
 
 | 项目 | 结果 |
 | --- | --- |
 | 源码编译 `compileDebugKotlin` | 通过，0 error |
-| JVM 单元测试 `testDebugUnitTest` | **52 / 52 通过**（计时状态机 22、统计 16、设置范围 7、小米超级岛参数 7） |
-| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,035,111 字节（R8 + 资源压缩） |
-| Debug 构建 `assembleDebug` | 通过，`app-debug.apk` 18,232,667 字节 |
+| JVM 单元测试 `testDebugUnitTest` | **45 / 45 通过**（计时状态机 22、统计 16、设置范围 7） |
+| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,015,035 字节（R8 + 资源压缩） |
+| Debug 构建 `assembleDebug` | 通过，`app-debug.apk` 18,213,501 字节 |
 | 签名校验 `apksigner verify` | 通过（APK Signature Scheme v2） |
-| Lint 检查 | 0 error / 44 warning（未使用资源与刻意设计的反射/同步写盘提示） |
-| 运行时验收（Android 15 / API 35 模拟器） | **19 / 19 场景通过**（回归执行）：启动、计时、暂停、通知栏动作、长短休息、任务、统计、进程被杀恢复、持久化、深色主题 |
-| 小米超级岛降级验证（API 35 模拟器） | 通过：能力探测输出 `Capability(protocolVersion=0, islandSupported=false, focusPermissionGranted=false)`，附加逻辑自动跳过；通知、暂停等原有能力无回归、无崩溃 |
-| 兼容性验收（Android 8.0 / API 26 模拟器） | 5 / 5 项通过：安装、冷启动渲染、前台服务通知、统计页时间格式化、无崩溃 |
+| Lint 检查 | 0 error / 43 warning（未使用资源与刻意设计的反射/同步写盘提示） |
+| 运行时验收（Android 15 / API 35 模拟器） | **19 / 19 场景通过**，覆盖启动、计时、暂停、通知栏动作、长短休息切换、任务绑定、统计、进程被杀恢复、设置持久化、深色主题、启动器图标，全程无崩溃/ANR |
+| 兼容性验收（Android 8.0 / API 26 模拟器） | **5 / 5 项通过**：安装、冷启动渲染、前台服务通知、统计页时间格式化、无崩溃 |
 
-**可直接安装的产物**：`dist/FocusTomato-v1.1.0.apk`（release 构建，SHA-256 `83D3EB76EA4FD3EAE6F59D35986B4229AB70890AD5E69FD0728848C7EAE839D3`）。
+**可直接安装的产物**：`dist/FocusTomato-v1.0.0.apk`（release 构建）。
 
-小米超级岛证据与限制：参数构建逻辑由 7 个 JVM 单测覆盖（OS2/OS3 结构差异、JSON 转义、3072 字节上限、暂停文案、能力判定组合）；运行时在非小米模拟器上验证了「自动降级、不崩溃」。本机没有小米 HyperOS 真机、也未在小米开放平台开通服务，**超级岛的真机视觉效果尚未实机验证**，需在满足第 7.5 节条件的小米设备上复核（验证截图位于 `docs/xiaomi_qa/`）。
-
-详细验收过程、截图证据、统计口径与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)。
+详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)，截图位于 `docs/qa/`。
 
 > **签名说明**：当前构建环境的密钥生成被安全策略禁止，因此 `dist/` 中的 APK 使用 Android **debug 证书**签名（可正常安装调试，**不可上架应用商店**）。正式发布时，在工程根目录放置 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`）后重新执行 `tools\build.cmd -Task assembleRelease` 即可自动使用正式签名，无需修改代码。

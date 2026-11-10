@@ -1,8 +1,7 @@
-# QA 验收报告 — 番茄专注 v1.1.0
+# QA 验收报告 — 番茄专注 v1.0.0
 
 > 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据。
-> v1.1.0 在 v1.0.0 基础上新增**小米 HyperOS 焦点通知 / 超级岛**适配，其余功能回归通过。
-> 所有截图位于 `docs/qa/`（小米适配证据位于 `docs/xiaomi_qa/`），APK 位于 `dist/`。
+> 所有截图位于 `docs/qa/`，APK 位于 `dist/`。
 
 ## 1. 验收环境
 
@@ -14,7 +13,7 @@
 | Android SDK | compileSdk 35，build-tools 35.0.0，platform-tools 37.0.1 |
 | 运行设备 | Android Emulator（Pixel 6 规格，1080×2400，Android 15 / API 35，x86_64，google_apis） |
 | 兼容性设备 | Android Emulator（1080×2400，Android 8.0 / API 26，x86_64，google_apis，3 键导航） |
-| 安装包 | `dist/FocusTomato-v1.1.0.apk`（release，R8 混淆压缩，2,035,111 字节；SHA-256 `83D3EB76EA4FD3EAE6F59D35986B4229AB70890AD5E69FD0728848C7EAE839D3`） |
+| 安装包 | `dist/FocusTomato-v1.0.0.apk`（release，R8 混淆压缩，2,015,035 字节；SHA-256 `3DF00904BCCC4A2BE88D852E72C134D96C5FA92D1F82ED04BB34838C1978E2F7`） |
 | 签名 | APK Signature Scheme v2 校验通过；**使用 Android Debug 证书**（环境安全策略禁止生成发布密钥，详见第 6 节） |
 
 ## 2. 构建与自动化测试门禁
@@ -22,13 +21,12 @@
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
 | 主源码编译 | `tools\build.cmd -Task compileDebugKotlin` | BUILD SUCCESSFUL，0 error |
-| JVM 单元测试 | `tools\build.cmd -Task testDebugUnitTest` | BUILD SUCCESSFUL，**52 / 52 通过**（TimerEngineTest 22、StatsCalculatorTest 16、SettingsClampTest 7、XiaomiIslandTest 7），0 失败 0 跳过 |
-| Debug APK | `tools\build.cmd -Task assembleDebug` | BUILD SUCCESSFUL，`app-debug.apk` 18,232,667 B |
-| Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,035,111 B（R8 + resource shrink） |
-| Lint | `tools\build.cmd -Task lintDebug` | BUILD SUCCESSFUL，**0 error / 44 warning**（未使用资源与反射/同步写盘提示，均无运行时影响） |
+| JVM 单元测试 | `tools\build.cmd -Task testDebugUnitTest` | BUILD SUCCESSFUL，**45 / 45 通过**（TimerEngineTest 22、StatsCalculatorTest 16、SettingsClampTest 7），0 失败 0 跳过 |
+| Debug APK | `tools\build.cmd -Task assembleDebug` | BUILD SUCCESSFUL，`app-debug.apk` 18,213,501 B |
+| Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,015,035 B（R8 + resource shrink） |
+| Lint | `tools\build.cmd -Task lintDebug` | BUILD SUCCESSFUL，**0 error / 43 warning**（38 条未使用资源、2 条 getIdentifier 反射提示、1 条 Modifier 顺序等，均无运行时影响） |
 | APK 签名校验 | `apksigner verify --print-certs` | Verifies；v2 scheme: true |
-| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 2 / versionName 1.1.0，minSdk 26，targetSdk 35，label「番茄专注」 |
-| 小米适配 manifest | `aapt2 dump xmltree` | 含 `com.xiaomi.xms.APP_ID`（默认空串，可用 `-PxiaomiAppId` / gradle.properties 注入）与 `com.xiaomi.xms.BUILD_TYPE_DEBUG`（release=false、debug=true） |
+| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 1 / versionName 1.0.0，minSdk 26，targetSdk 35，label「番茄专注」 |
 
 依赖注入/架构检查（静态）：`AppContainer` 为唯一依赖入口，UI 仅通过 `container.*` 访问 data 与 Timer，未直接引用 `TimerEngine`；无 INTERNET 权限；数据全部存储在本机（SQLite + DataStore），无账号、无遥测。
 
@@ -55,11 +53,8 @@
 | 17 | 长休息周期 | 将长休息周期设为 2 个番茄后完成第 2 个番茄 | 自动进入**长休息**（15:00 倒计时），周期圆点显示 2 个已完成、今日 2/8，计时通知同步 | `16_long_break_triggered.png`、`17_long_break.png` |
 | 18 | 长休息跳过 | 长休息中点「跳过当前阶段」 | 回到专注 IDLE 01:00，跳过不计入统计 | `18_after_skip_long_break.png` |
 | 19 | 崩溃检查 | 全程采集 `adb logcat -b crash` | **空**（无 FATAL / 无 ANR） | — |
-| 20 | 小米适配降级 | 在非小米设备（AOSP emulator）启动计时服务 | 日志 `I XiaomiIsland: 小米超级岛能力探测：Capability(protocolVersion=0, islandSupported=false, focusPermissionGranted=false)`；参数附加逻辑自动跳过，通知与计时正常 | — |
-| 21 | 通知回归 | 计时中下拉通知栏并点「暂停」 | 通知 id=1001、channel `timer_ongoing`、3 个动作正常；暂停后标题更新为「已暂停 · 03:21」，界面出现「继续」 | `xiaomi_qa/03_paused.png` |
-| 22 | 无崩溃 | 安装 v1.1.0 后全程操作 | `adb logcat -b crash` 空；无 ANR | — |
 
-结果：**API 35 上 19 / 19 场景通过**（v1.1.0 回归），另在 **API 26** 上完成 5 项兼容性冒烟；v1.1.0 新增的小米超级岛参数与降级验证见 3.2 节。未发现崩溃、ANR、明显布局破损或数据不一致。
+结果：**API 35 上 19 / 19 场景通过**，另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
 
 ### 3.1 API 26（Android 8.0）兼容性冒烟
 
@@ -73,26 +68,6 @@
 
 > 说明：API 26 验证过程中发现并修复了一个真实兼容性缺陷——`ContextUtils.formatTimeLabel` 原用 `LocalTime.ofInstant`（API 31+），在 Android 8.0 上会 `NoSuchMethodError`；已改为 `Instant.atZone(zone).toLocalTime()` 并在 API 26 模拟器上实测通过。
 
-### 3.2 小米超级岛（HyperOS 焦点通知 / 超级岛）验证
-
-> 本机没有小米 HyperOS 真机，也未在小米开放平台开通「小米超级岛」服务，因此无法做实机视觉效果验证。本节记录代码实现、参数构建单测与运行时降级路径的验证结果。
-
-| # | 项目 | 方式 | 结果 |
-| --- | --- | --- | --- |
-| 1 | 参数结构（OS3 超级岛） | JVM 单测 `XiaomiIslandTest.os3JsonContainsIslandExpandedStructure` | `param_v2` 根节点、`param_island`、`bigIslandArea.imageTextInfoLeft`（含 `miui.focus.paramtextInfo` 的 frontTitle/title/content/useHighLight）、`smallIslandArea`、`islandTimeout`、`ticker`、`aodTitle`、`baseInfo`、`actions` 均生成正确 |
-| 2 | OS2 兼容（焦点通知） | `os2JsonKeepsFocusNotificationOnly` | 不含 `param_island` 与 `actions`，保留 ticker/aodTitle/baseInfo |
-| 3 | 暂停文案与动作 | `pausedContentUsesPausedCopy` | 暂停时标题为「已暂停」、动作切换为 RESUME/SKIP |
-| 4 | JSON 安全与上限 | `jsonEscapesQuotesBackslashesAndControls`、`paramPayloadStaysUnderOfficialLimit` | `"` `\` `\n` `\t` 正确转义；最长文案 UTF-8 编码 ≤ 3072 字节（官方上限） |
-| 5 | 能力判定组合 | `capabilityRequiresProtocolAndPermission`、`capabilityIslandNeedsOs3AndFeatureFlag` | 协议≥2 且已授权才发布焦点通知；超级岛还需 OS3 + 岛特性开关 |
-| 6 | 运行时降级（非小米设备） | API 35 emulator 安装 debug 包并启动计时 | `Capability(protocolVersion=0, islandSupported=false, focusPermissionGranted=false)`，参数附加自动跳过；通知/暂停/继续全部正常、无崩溃（截图 `docs/xiaomi_qa/01_launch.png`、`02_idle.png`、`03_paused.png`） |
-
-实现说明（对照小米官方文档）：
-- 采用官方「客户端本地实现」：普通 Notification + `miui.focus.param`（必选 JSON）、`miui.focus.pics`（可选图标 Bundle）、`miui.focus.actions`（可选动作 Bundle），不依赖 MiPush、无网络权限、无第三方 SDK。
-- 能力探测：反射 `SystemProperties.getBoolean("persist.sys.feature.island")`、`Settings.System.getInt(..., "notification_focus_protocol")`、`ContentResolver.call(..., "canShowFocus")`，结果缓存 60 秒，全部 `runCatching` 降级。
-- 点击事件复用既有 `TimerActionReceiver` 广播（暂停/继续/跳过）；倒计时交给系统按剩余时长渲染，不逐秒刷新通知。
-- 真机启用条件见 README §7.5 与 `docs/小米应用商店上架操作清单.md` 附录 F；未满足条件时保持普通常驻通知，功能与统计不受影响。
-- 交付 release 包（v1.1.0）在 API 35 模拟器复测：`XiaomiIsland` 能力探测日志正常输出、计时服务与通知正常、参数附加逻辑自动跳过且无崩溃（截图 `docs/xiaomi_qa/04_release_idle.png`、`05_release_running.png`）。
-
 ## 4. 已实现的用户可见能力（验收覆盖范围）
 
 - 计时：专注 / 短休息 / 长休息三阶段，25/5/15 分钟默认可调，长休息周期默认 4 个番茄，自动开始休息开关，开始/暂停/继续/跳过/停止/重置，环形进度 + 大字倒计时 + 周期圆点。
@@ -101,7 +76,6 @@
 - 设置：时长/周期/每日目标步进对话框（含预设）、提示音 4 选 + 试听、振动、屏幕常亮、自动开始开关、主题三态、动态取色（Android 12+）、清空统计数据、关于/版本/隐私说明。
 - 后台：specialUse 前台服务 + 低优先级常驻通知 + 通知内 暂停/继续/跳过/停止 + PARTIAL_WAKE_LOCK + 快照恢复；划掉最近任务/进程被杀后计时连续、数据不丢。
 - 深色模式、动态取色、无障碍内容描述（关键图标均有 contentDescription）、字符串全部资源化（无硬编码中文，`strings_ui.xml` / `strings_notify.xml`）。
-- 小米超级岛 / 焦点通知（HyperOS 2/3）：本地通知附加实况参数、状态栏胶囊与通知卡片展示倒计时与任务、暂停冻结、能力探测与自动降级（真机视觉效果待小米设备复核）。
 
 ## 5. 未覆盖 / 待真机复核项
 
@@ -111,7 +85,6 @@
 | 振动 | 模拟器无振动马达，代码路径已编译并尊重设置，真机需复核节奏。 |
 | 锁屏/息屏长时挂机 | 已用 force-stop 验证快照恢复；建议真机做一次「锁屏 30 分钟 → 解锁」与「低电量模式」冒烟。 |
 | 厂商 ROM 后台限制 | 小米/华为等需真机确认 FGS 与自启动白名单表现（Android 12+ 后台启动 FGS 受限时应用已 catch 降级，计时仍准确）。 |
-| 小米超级岛真机效果 | 需 HyperOS 2/3 真机 + 小米开放平台开通「小米超级岛」服务 + 配置 App Id + 系统允许本应用实况展示；本机无此条件，仅完成参数单测与「非小米设备自动降级」路径验证。 |
 | API 27–34 | 最低支持 API 26，本次已在 **API 26** 与 **API 35** 两端做运行时验收；中间版本分支（通知渠道、动态取色 API31+、FGS type API34+）为代码级保护，未逐版本实机验证。 |
 
 ## 6. 发布签名说明（重要）
@@ -121,9 +94,7 @@
 1. 若项目根目录存在 `keystore.properties`（字段 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`），自动使用正式 release 签名；
 2. 否则回退到 Android 标准 **debug 签名**，保证 `assembleRelease` 产物可直接安装。
 
-因此本次交付的 `dist/FocusTomato-v1.1.0.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
-
-小米超级岛在 manifest 中通过占位符注入：`com.xiaomi.xms.APP_ID` 来自根目录 `gradle.properties` 的 `xiaomiAppId`（未配置时为空串），`com.xiaomi.xms.BUILD_TYPE_DEBUG` 由构建类型自动决定（debug=true / release=false）；正式包需按 `docs/小米应用商店上架操作清单.md` 附录 F 开通服务后重新出包。
+因此本次交付的 `dist/FocusTomato-v1.0.0.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
 
 ## 7. 已知非阻塞问题
 
@@ -143,13 +114,11 @@ tools\build.cmd -Task assembleRelease
 
 # 产物
 # app\build\outputs\apk\release\app-release.apk
-# dist\FocusTomato-v1.1.0.apk（本次交付副本）
+# dist\FocusTomato-v1.0.0.apk（本次交付副本）
 
 # 安装
-adb install -r dist\FocusTomato-v1.1.0.apk
+adb install -r dist\FocusTomato-v1.0.0.apk
 
 # 单测
 tools\build.cmd -Task testDebugUnitTest
-
-# 小米超级岛真机验证前：在根目录 gradle.properties 配置 xiaomiAppId=<AppId> 后重新出包
 ```

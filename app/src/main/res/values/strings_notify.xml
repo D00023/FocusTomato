@@ -31,16 +31,4 @@
     <string name="notif_action_skip">跳过</string>
     <string name="notif_action_stop">停止</string>
 
-    <!-- ============ 小米超级岛 / 焦点通知 ============ -->
-    <!-- 岛摘要态前标题（≤4 字） -->
-    <string name="notif_island_front_focus">专注</string>
-    <string name="notif_island_front_short_break">短休</string>
-    <string name="notif_island_front_long_break">长休</string>
-    <!-- 状态栏焦点文案（OS2） -->
-    <string name="notif_island_ticker">%1$s %2$s</string>
-    <string name="notif_island_ticker_paused">已暂停 %1$s</string>
-    <!-- 岛展开态标题 / 休息中内容 -->
-    <string name="notif_island_title_paused">已暂停</string>
-    <string name="notif_island_break_content">放松一下</string>
-
 </resources>

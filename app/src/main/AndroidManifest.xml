@@ -18,21 +18,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FocusTomato">
 
-        <!--
-          小米超级岛 / 焦点通知鉴权信息（HyperOS 2/3）。
-          - com.xiaomi.xms.APP_ID：在小米开放平台开通「小米超级岛」服务后生成，
-            可写入根目录 gradle.properties 的 xiaomiAppId=<id>；未配置时为空，
-            非小米设备完全不受影响，小米设备会自动降级为普通通知。
-          - com.xiaomi.xms.BUILD_TYPE_DEBUG：debug 构建为 true、release 为 false，
-            用于小米侧按签名类型鉴权。
-        -->
-        <meta-data
-            android:name="com.xiaomi.xms.APP_ID"
-            android:value="${xiaomiAppId}" />
-        <meta-data
-            android:name="com.xiaomi.xms.BUILD_TYPE_DEBUG"
-            android:value="${xiaomiBuildTypeDebug}" />
-
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
