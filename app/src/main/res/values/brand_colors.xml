@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 品牌色。OWNER=assets：可自由替换，但需保留以下资源名。 -->
+    <!-- 启动页窗口底色 / 自适应图标背景层（奶油白，与番茄红前景高对比）。 -->
     <color name="splash_background">#FFF6F2</color>
-    <color name="ic_launcher_background">#E8553E</color>
+    <color name="ic_launcher_background">#FFF6F2</color>
 </resources>

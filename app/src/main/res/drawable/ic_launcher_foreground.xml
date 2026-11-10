@@ -1,28 +1,84 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 番茄专注 · 自适应图标前景层（奶油底上的番茄 + 计时表盘）。
+     108x108 viewport，全部元素收在直径 66dp 安全圆内；外层 18dp 留作视差出血区。 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 番茄主体 -->
+    <!-- 1. 计时表盘：低透明度品牌红细圆环，点题「番茄钟」又不喧宾夺主 -->
     <path
-        android:fillColor="#FFE8553E"
-        android:pathData="M54,31c-17.1,0 -31,13.6 -31,30.4C23,78.4 37,91 54,91s31,-12.6 31,-29.6C85,44.6 71.1,31 54,31z" />
+        android:pathData="M54,29 a27,27 0 1,1 0,54 a27,27 0 1,1 0,-54 Z"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#33E8553E"
+        android:strokeWidth="1.8" />
 
-    <!-- 高光 -->
-    <path
-        android:fillAlpha="0.20"
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M40,42c-4.6,4.2 -7.4,9.8 -7.4,16c0,3.1 0.7,6 1.9,8.6c1.5,-11 8.7,-19.7 18.2,-22.7C47.9,41.1 43.6,41.7 40,42z" />
+    <!-- 2. 番茄本体：品牌红线性渐变（左上受光 -> 右下加深），球面体积感 -->
+    <path android:pathData="M78,61.5 C78,73.1 67.25,82.5 54,82.5 C40.75,82.5 30,73.1 30,61.5 C30,49.9 40.75,40.5 54,40.5 C67.25,40.5 78,49.9 78,61.5 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="35"
+                    android:startY="40.5"
+                    android:endX="76"
+                    android:endY="83.5"
+                    android:tileMode="clamp">
+                    <item android:offset="0" android:color="#F97C5C" />
+                    <item android:offset="0.52" android:color="#E8553E" />
+                    <item android:offset="1" android:color="#C92F1C" />
+                </gradient>
+            </aapt:attr>
+    </path>
 
-    <!-- 叶子 -->
+    <!-- 3. 果梗：深绿圆头描边，向上微微弯曲 -->
     <path
-        android:fillColor="#FF4C9A5B"
-        android:pathData="M54,30c-3.1,0 -6.1,0.9 -8.6,2.5c0.8,3.2 2.7,6.1 5.4,8.1c-4.3,-0.9 -8.1,-3.1 -10.7,-6.1c-2.2,2.2 -3.6,5.2 -3.9,8.4c5.7,2.3 12.2,2.4 18.4,0.4c6.2,2 12.7,1.9 18.4,-0.4c-0.3,-3.2 -1.7,-6.2 -3.9,-8.4c-2.6,3 -6.4,5.2 -10.7,6.1c2.7,-2 4.6,-4.9 5.4,-8.1C60.1,30.9 57.1,30 54,30z" />
+        android:pathData="M54.7,42.3 C54.2,38.9 55,36.1 55.8,34.1"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#2E6B3B"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 
-    <!-- 果蒂 -->
-    <path
-        android:fillColor="#FF2F7A3F"
-        android:pathData="M54,22c-1.4,0 -2.6,1 -2.9,2.4l-0.6,3.3c0.6,0.5 2.1,0.9 3.5,0.9s2.9,-0.4 3.5,-0.9l-0.6,-3.3C56.6,23 55.4,22 54,22z" />
+    <!-- 4. 花萼：5 片尖叶（绿色渐变）压在果体上方，形成番茄标志性轮廓 -->
+    <path android:pathData="M58.3,42.3 C59.07,37.89 54.71,35.64 54.2,32.5 C53.68,35.64 48.93,37.89 49.7,42.3 Z M57.45,45.19 C61.8,41.27 60.35,36.18 62.59,32.67 C59.52,35.48 53.66,34.44 50.55,39.41 Z M57.45,39.41 C54.34,34.44 48.48,35.48 45.41,32.67 C47.65,36.18 46.2,41.27 50.55,45.19 Z M54.87,46.41 C60.4,46.01 62.27,41.31 65.98,40 C62.06,40.32 58.34,36.31 53.13,38.19 Z M54.87,38.19 C49.66,36.31 45.94,40.32 42.02,40 C45.73,41.31 47.6,46.01 53.13,46.41 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="42"
+                    android:startY="26.5"
+                    android:endX="72"
+                    android:endY="58.5"
+                    android:tileMode="clamp">
+                    <item android:offset="0" android:color="#8FD786" />
+                    <item android:offset="0.55" android:color="#4E9F5B" />
+                    <item android:offset="1" android:color="#2F7040" />
+                </gradient>
+            </aapt:attr>
+    </path>
+
+    <!-- 5. 高光：白色渐变斜椭圆，用 clip-path 限制在果体内，模拟釉面反光 -->
+    <group>
+        <clip-path android:pathData="M78,61.5 C78,73.1 67.25,82.5 54,82.5 C40.75,82.5 30,73.1 30,61.5 C30,49.9 40.75,40.5 54,40.5 C67.25,40.5 78,49.9 78,61.5 Z" />
+        <group
+            android:pivotX="45"
+            android:pivotY="50.5"
+            android:rotation="-24">
+            <path android:pathData="M53.2,50.5 C53.2,57.35 49.53,62.9 45,62.9 C40.47,62.9 36.8,57.35 36.8,50.5 C36.8,43.65 40.47,38.1 45,38.1 C49.53,38.1 53.2,43.65 53.2,50.5 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="43"
+                        android:startY="37.5"
+                        android:endX="58"
+                        android:endY="64.5"
+                        android:tileMode="clamp">
+                        <item android:offset="0" android:color="#59FFFFFF" />
+                        <item android:offset="1" android:color="#00FFFFFF" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+        </group>
+    </group>
 </vector>

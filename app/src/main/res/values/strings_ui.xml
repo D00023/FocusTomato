@@ -39,6 +39,13 @@
     <string name="ui_weekday_5">周五</string>
     <string name="ui_weekday_6">周六</string>
     <string name="ui_weekday_7">周日</string>
+    <string name="ui_weekday_short_1">一</string>
+    <string name="ui_weekday_short_2">二</string>
+    <string name="ui_weekday_short_3">三</string>
+    <string name="ui_weekday_short_4">四</string>
+    <string name="ui_weekday_short_5">五</string>
+    <string name="ui_weekday_short_6">六</string>
+    <string name="ui_weekday_short_7">日</string>
 
     <!-- ============ 计时阶段 / 状态 ============ -->
     <string name="ui_phase_focus">专注</string>
@@ -169,6 +176,8 @@
     <string name="ui_stats_hour_tick_4">24时</string>
     <string name="ui_stats_month_total">近 30 天 %1$d 个番茄</string>
     <string name="ui_stats_week_total">近 7 天 %1$d 个番茄</string>
+    <string name="ui_stats_date_range">%1$s — %2$s</string>
+    <string name="ui_stats_session_meta">%1$s · %2$d 分钟</string>
 
     <!-- ============ 设置页 ============ -->
     <string name="ui_settings_title">设置</string>

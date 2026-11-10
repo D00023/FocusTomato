@@ -1,0 +1,34 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 番茄果身 -->
+    <path
+        android:fillColor="#E8553E"
+        android:pathData="M54,32 C35,32 20,45 20,63 C20,81 35,93 54,93 C73,93 88,81 88,63 C88,45 73,32 54,32 Z" />
+
+    <!-- 果身底部暗部，增加体积 -->
+    <path
+        android:fillColor="#C9482F"
+        android:pathData="M54,93 C35,93 20,81 20,63 C20,60 20.4,57.2 21.2,54.5 C23,74 36,86 56,88.6 C55.3,88.7 54.7,88.8 54,88.8 Z" />
+
+    <!-- 侧面高光 -->
+    <path
+        android:fillColor="#F58C74"
+        android:pathData="M38,50 C42,42 49,38 56,38 C50,41 45,47 43,55 C41,58 38,56 38,53 Z" />
+
+    <!-- 绿色果蒂（五瓣） -->
+    <path
+        android:fillColor="#4C9A52"
+        android:pathData="M54,34 L50,19 L56.5,26 L60.5,14 L63,26 L72,19 L66,33 C62,36 58,37 54,34 Z" />
+    <path
+        android:fillColor="#3D8244"
+        android:pathData="M54,34 L50,19 L56.5,26 L56,33 C55.4,33.6 54.7,34 54,34 Z" />
+
+    <!-- 果蒂中心小圆点 -->
+    <path
+        android:fillColor="#2F6B36"
+        android:pathData="M54,28 m-2.6,0 a2.6,2.6 0 1,0 5.2,0 a2.6,2.6 0 1,0 -5.2,0" />
+</vector>

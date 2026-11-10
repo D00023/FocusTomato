@@ -1,66 +1,440 @@
 package com.focus.tomato.core
 
 import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.ContextCompat
 import com.focus.tomato.domain.Timer
+import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.FocusSession
+import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
 import com.focus.tomato.domain.repository.SessionRepository
 import com.focus.tomato.domain.repository.SettingsRepository
 import com.focus.tomato.domain.repository.TaskRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
- * 临时占位实现（Lead 骨架）。OWNER=core：实现完整计时状态机 / 前台服务 / 通知 / 提示音，
- * 保持构造器
- * `TimerManager(context: Context, settingsRepository, taskRepository, sessionRepository)`
- * 与 [Timer] 接口不变。
+ * 计时器总控（单例，由 [com.focus.tomato.AppContainer] 持有）。
+ *
+ * 分层职责：
+ * - [TimerEngine]：纯 Kotlin 状态机，负责所有计时/周期推进逻辑，可 JVM 单测；
+ * - 本类：Android 侧编排 —— 收集设置与统计、驱动 tick、持久化/恢复快照、
+ *   落库计时会话、提示音/振动、拉起前台服务；
+ * - [TimerService]：前台服务 + 通知 + 锁屏期间的唤醒锁。
+ *
+ * 线程模型：所有对 [TimerEngine] 的访问都在 [scope]（主线程）上串行化；
+ * 数据库操作通过带 `suspend` 的仓库在 IO 上执行，绝不阻塞计时。
+ * 对外命令（[start]/[pause]...）都是「投递到主线程协程 + 初始化屏障」，因此
+ * 即使 UI 在初始化完成前就点了开始也不会丢命令。
  */
 class TimerManager(
-    @Suppress("UNUSED_PARAMETER") context: Context,
-    @Suppress("UNUSED_PARAMETER") private val settingsRepository: SettingsRepository,
-    @Suppress("UNUSED_PARAMETER") private val taskRepository: TaskRepository,
-    @Suppress("UNUSED_PARAMETER") private val sessionRepository: SessionRepository,
+    context: Context,
+    private val settingsRepository: SettingsRepository,
+    private val taskRepository: TaskRepository,
+    private val sessionRepository: SessionRepository,
 ) : Timer {
 
-    private val _state = MutableStateFlow(TimerUiState())
+    private val appContext: Context = context.applicationContext
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val engine = TimerEngine(
+        initialSettings = AppSettings.DEFAULTS,
+        monotonicClock = { SystemClock.elapsedRealtime() },
+        wallClock = { System.currentTimeMillis() },
+    )
+
+    private val snapshotStore = TimerSnapshotStore(appContext)
+    private val soundPlayer = SoundPlayer(appContext)
+
+    private val _state = MutableStateFlow(engine.state)
     override val state: StateFlow<TimerUiState> = _state.asStateFlow()
 
-    override fun start() {
-        _state.value = _state.value.copy(status = TimerStatus.RUNNING)
+    /** 初始化屏障：快照恢复 / 设置加载完成前，命令与前台服务都先等它。 */
+    private val readyToken = CompletableDeferred<Unit>()
+
+    /** 串行化「改引擎状态 + 落快照 + 落库」这组动作。 */
+    private val commandMutex = Mutex()
+
+    /** 串行化会话落库与崩溃补录，避免重复记录。 */
+    private val recordMutex = Mutex()
+
+    @Volatile
+    private var currentSettings: AppSettings = AppSettings.DEFAULTS
+
+    /** 已落快照但尚未完成落库的完成事件（崩溃后可补录）。 */
+    @Volatile
+    private var pendingCompletion: PhaseCompletion? = null
+
+    @Volatile
+    private var lastSnapshotMono = 0L
+
+    init {
+        scope.launch { initialize() }
     }
 
-    override fun pause() {
-        _state.value = _state.value.copy(status = TimerStatus.PAUSED)
+    // ------------------------------------------------------------ Timer 接口
+
+    override fun start() = launchCommand(recordCompletion = true) {
+        engine.start()
+        null
     }
 
-    override fun resume() {
-        _state.value = _state.value.copy(status = TimerStatus.RUNNING)
+    override fun pause() = launchCommand(recordCompletion = true) { engine.pause() }
+
+    override fun resume() = launchCommand(recordCompletion = true) {
+        engine.resume()
+        null
     }
 
-    override fun toggle() {
-        when (_state.value.status) {
-            TimerStatus.RUNNING -> pause()
-            TimerStatus.PAUSED -> resume()
-            TimerStatus.IDLE -> start()
+    override fun toggle() = launchCommand(recordCompletion = true) { engine.toggle() }
+
+    override fun skip() = launchCommand(recordCompletion = true) { engine.skip() }
+
+    override fun stop() = launchCommand(recordCompletion = false) { engine.stop() }
+
+    override fun resetPhase() = launchCommand(recordCompletion = false) {
+        engine.resetPhase()
+        null
+    }
+
+    override fun setActiveTask(taskId: Long?, title: String?) = launchCommand(recordCompletion = false) {
+        engine.setActiveTask(taskId, title)
+        null
+    }
+
+    /** 前台服务在监听状态前等待初始化完成（避免恢复期间闪出错误通知）。 */
+    internal suspend fun awaitReady() {
+        readyToken.await()
+    }
+
+    // ------------------------------------------------------------ 命令执行
+
+    /**
+     * 统一命令通道：等初始化完成 → 串行执行 → 发布状态 → 落快照 → 处理完成事件 → 维护前台服务。
+     * @param recordCompletion 阶段结束事件是否要落库（自然完成/暂停临界/跳过为 true，stop 为 false）。
+     */
+    private fun launchCommand(recordCompletion: Boolean, command: () -> PhaseCompletion?) {
+        scope.launch {
+            readyToken.await()
+            commandMutex.withLock {
+                val completion = try {
+                    command()
+                } catch (t: Throwable) {
+                    Log.e(TAG, "计时命令执行失败", t)
+                    null
+                }
+                publish()
+                if (completion != null && recordCompletion) {
+                    persistSnapshot(blocking = true, pending = completion)
+                    handleCompletion(completion, dedupe = false)
+                } else {
+                    persistSnapshot(blocking = true, pending = null)
+                }
+                if (completion != null) {
+                    // 自然完成后引擎可能已按 autoStart 规则自动开始下一阶段
+                    syncForegroundService()
+                } else if (engine.state.status == TimerStatus.RUNNING) {
+                    syncForegroundService()
+                }
+            }
         }
     }
 
-    override fun skip() = Unit
-
-    override fun stop() {
-        _state.value = TimerUiState()
+    private fun publish() {
+        _state.value = engine.state
     }
 
-    override fun resetPhase() {
-        _state.value = _state.value.copy(
-            status = TimerStatus.IDLE,
-            remainingMs = _state.value.phaseTotalMs,
-        )
+    // ------------------------------------------------------------ 初始化与恢复
+
+    private suspend fun initialize() {
+        try {
+            // 1) 设置：决定各阶段时长与自动开始规则，必须先于快照恢复。
+            val settings = runCatching { settingsRepository.current() }
+                .onFailure { Log.w(TAG, "读取设置失败，使用默认设置", it) }
+                .getOrDefault(AppSettings.DEFAULTS)
+            currentSettings = settings
+            engine.applySettings(settings)
+
+            // 2) 上次崩溃留下的待补录事件（写库前落盘，用于崩溃兜底）。
+            val pending = runCatching { snapshotStore.readPending() }
+                .onFailure { Log.w(TAG, "读取待补录会话失败", it) }
+                .getOrNull()
+
+            // 3) 状态快照：RUNNING 时用单调/墙钟差补算离线期间流逝的时间。
+            val snapshot = runCatching { snapshotStore.readSnapshot() }
+                .onFailure { Log.w(TAG, "读取计时快照失败", it) }
+                .getOrNull()
+            var restoredCompletion: PhaseCompletion? = null
+            if (snapshot != null) {
+                restoredCompletion = runCatching {
+                    engine.restore(snapshot, SystemClock.elapsedRealtime(), System.currentTimeMillis()).completion
+                }.onFailure { Log.w(TAG, "恢复计时快照失败", it) }.getOrNull()
+            }
+            publish()
+            Log.i(
+                TAG,
+                "计时器初始化：恢复=${snapshot != null} 阶段=${engine.state.phase} 状态=${engine.state.status} " +
+                    "剩余=${engine.state.remainingMs}ms 补录=${pending != null} 离线完成=${restoredCompletion != null}",
+            )
+
+            // 4) 补录崩溃遗留事件；再补录「离线期间已结束」的完成事件（去重，避免重复写库）。
+            if (pending != null) {
+                persistSnapshot(blocking = true, pending = pending)
+                handleCompletion(pending, dedupe = true)
+            }
+            if (restoredCompletion != null) {
+                persistSnapshot(blocking = true, pending = restoredCompletion)
+                handleCompletion(restoredCompletion, dedupe = true)
+            }
+
+            // 5) 今日完成数种子（统计流稍后还会持续刷新）。
+            runCatching { sessionRepository.todayPomodoroCount() }
+                .onSuccess { if (engine.setCompletedPomodorosToday(it)) publish() }
+                .onFailure { Log.w(TAG, "读取今日番茄数失败", it) }
+
+            publish()
+            persistSnapshot(blocking = true, pending = null)
+
+            // 6) 恢复出来的 RUNNING 状态要重新拉起前台服务（由 Activity 冷启动时允许）。
+            if (engine.state.status == TimerStatus.RUNNING) {
+                syncForegroundService()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "计时器初始化失败，回退默认状态", t)
+        } finally {
+            readyToken.complete(Unit)
+        }
+        startCollectors()
     }
 
-    override fun setActiveTask(taskId: Long?, title: String?) {
-        _state.value = _state.value.copy(activeTaskId = taskId, activeTaskTitle = title)
+    private fun startCollectors() {
+        // 设置变化：时长变更对进行中的阶段不追溯（引擎内部处理），只影响下一次。
+        scope.launch {
+            settingsRepository.settings
+                .catch { t -> Log.w(TAG, "设置流异常", t) }
+                .collect { settings ->
+                    currentSettings = settings
+                    if (engine.applySettings(settings)) {
+                        publish()
+                        persistSnapshot(blocking = false, pending = pendingCompletion)
+                    }
+                }
+        }
+        // 统计变化：刷新今日完成番茄数（完成后仓库会立刻发布新统计）。
+        scope.launch {
+            sessionRepository.stats
+                .catch { t -> Log.w(TAG, "统计流异常", t) }
+                .collect { stats ->
+                    if (engine.setCompletedPomodorosToday(stats.todayPomodoros)) {
+                        publish()
+                    }
+                }
+        }
+        startTicking()
+    }
+
+    // ------------------------------------------------------------ tick 循环
+
+    /**
+     * 计时 tick 循环。间隔自适应：
+     * - RUNNING：200ms，UI 剩余时间平滑、到点误差不超过 200ms；
+     * - IDLE / PAUSED：阶段没有在消耗时间，降到 1s 一次，减少锁屏常驻时的无效唤醒与耗电。
+     *
+     * 剩余时间始终以「目标单调时刻」重算（[TimerEngine.tick]），因此间隔变化不会累积误差。
+     */
+    private fun startTicking() {
+        scope.launch {
+            while (true) {
+                delay(nextTickInterval())
+                val nowMono = SystemClock.elapsedRealtime()
+                val tick = try {
+                    engine.tick(nowMono)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "计时 tick 失败", t)
+                    continue
+                }
+                if (tick.completion != null) {
+                    val completion = tick.completion
+                    scope.launch {
+                        commandMutex.withLock {
+                            publish()
+                            persistSnapshot(blocking = true, pending = completion)
+                            handleCompletion(completion, dedupe = false)
+                            syncForegroundService()
+                        }
+                    }
+                } else if (tick.stateChanged) {
+                    publish()
+                    // RUNNING 时每 5 秒落一次快照：进程被系统杀死后最多丢 5 秒。
+                    if (nowMono - lastSnapshotMono >= PERIODIC_SNAPSHOT_INTERVAL_MS) {
+                        persistSnapshot(blocking = false, pending = pendingCompletion)
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ 会话落库
+
+    /**
+     * 处理一次阶段结束：
+     * 1. 插入 [FocusSession]（自然完成 completed=true，跳过 completed=false，时长取实际已进行时间）；
+     * 2. 专注完成且绑定了任务时，任务已完成番茄数 +1；
+     * 3. 自然完成时播放提示音/振动（尊重设置）；
+     * 4. 刷新今日完成番茄数；
+     * 5. 清除待补录标记并落快照。
+     *
+     * @param dedupe 恢复/补录路径传 true：先查最近会话是否已存在（崩溃发生在写库前后之间）。
+     */
+    private suspend fun handleCompletion(completion: PhaseCompletion, dedupe: Boolean) {
+        val startedAt = completion.startedAtWallMs
+        if (startedAt == null) {
+            // 阶段从未真正开始（纯 IDLE 状态跳转），没有会话可记录。
+            pendingCompletion = null
+            persistSnapshot(blocking = true, pending = null)
+            return
+        }
+        recordMutex.withLock {
+            if (dedupe && isAlreadyRecorded(completion, startedAt)) {
+                Log.i(TAG, "会话已存在，跳过补录: ${completion.sessionKey}")
+                pendingCompletion = null
+                persistSnapshot(blocking = true, pending = null)
+                return
+            }
+            // 提示音要立刻响：先于数据库操作。
+            if (completion.completed) {
+                playCompletionFeedback(completion.phase)
+            }
+            runCatching {
+                sessionRepository.insert(
+                    FocusSession(
+                        taskId = completion.taskId,
+                        taskTitle = completion.taskTitle,
+                        phase = completion.phase,
+                        startedAt = startedAt,
+                        endedAt = completion.endedAtWallMs.coerceAtLeast(startedAt),
+                        durationMs = completion.durationMs.coerceAtLeast(0L),
+                        plannedMs = completion.plannedMs.coerceAtLeast(0L),
+                        completed = completion.completed,
+                    ),
+                )
+            }.onFailure { Log.e(TAG, "插入计时会话失败: ${completion.sessionKey}", it) }
+
+            if (completion.completed && completion.phase == Phase.FOCUS) {
+                val taskId = completion.taskId
+                if (taskId != null) {
+                    runCatching { taskRepository.incrementCompletedPomodoros(taskId) }
+                        .onFailure { Log.w(TAG, "任务番茄数 +1 失败: taskId=$taskId", it) }
+                }
+            }
+
+            refreshTodayPomodoros()
+            pendingCompletion = null
+            persistSnapshot(blocking = true, pending = null)
+        }
+    }
+
+    private suspend fun isAlreadyRecorded(completion: PhaseCompletion, startedAt: Long): Boolean =
+        runCatching {
+            sessionRepository.recentSessions.first().any { session ->
+                session.phase == completion.phase &&
+                    session.startedAt == startedAt &&
+                    session.plannedMs == completion.plannedMs &&
+                    session.completed == completion.completed
+            }
+        }.onFailure { Log.w(TAG, "查询最近会话失败，按未记录处理", it) }
+            .getOrDefault(false)
+
+    private suspend fun refreshTodayPomodoros() {
+        runCatching { sessionRepository.todayPomodoroCount() }
+            .onSuccess { count ->
+                if (engine.setCompletedPomodorosToday(count)) {
+                    publish()
+                }
+            }
+            .onFailure { Log.w(TAG, "刷新今日番茄数失败", it) }
+    }
+
+    private fun playCompletionFeedback(phase: Phase) {
+        val settings = currentSettings
+        if (settings.soundEnabled) {
+            soundPlayer.play(settings.soundId)
+        }
+        if (settings.vibrationEnabled) {
+            soundPlayer.vibrate(phase)
+        }
+    }
+
+    // ------------------------------------------------------------ 快照持久化
+
+    /**
+     * 落盘当前状态快照。[pending] 非空时同时写入待补录标记（写库前调用），
+     * 写完库后再以 null 调用一次清除。
+     */
+    private fun persistSnapshot(blocking: Boolean, pending: PhaseCompletion?) {
+        try {
+            val nowMono = SystemClock.elapsedRealtime()
+            val nowWall = System.currentTimeMillis()
+            // 没真正开始的阶段不产生补录事件，无需写 pending 键。
+            val effectivePending = pending?.takeIf { it.startedAtWallMs != null }
+            snapshotStore.write(engine.snapshot(nowWall, nowMono), effectivePending, blocking)
+            pendingCompletion = effectivePending
+            lastSnapshotMono = nowMono
+        } catch (t: Throwable) {
+            Log.w(TAG, "保存计时快照失败", t)
+        }
+    }
+
+    // ------------------------------------------------------------ 前台服务
+
+    /** RUNNING 时确保前台服务存活（锁屏后计时继续、通知常驻）。 */
+    private fun syncForegroundService() {
+        if (engine.state.status != TimerStatus.RUNNING) return
+        val intent = Intent(appContext, TimerService::class.java)
+        try {
+            if (TimerService.isRunning) {
+                // 服务已在运行：用普通 startService 刷新即可，规避后台启动 FGS 的限制。
+                appContext.startService(intent)
+            } else {
+                ContextCompat.startForegroundService(appContext, intent)
+            }
+        } catch (t: Throwable) {
+            // Android 12+ 后台启动前台服务受限时可能抛 ForegroundServiceStartNotAllowedException。
+            // 计时逻辑本身不依赖服务存活，这里只记日志，绝不让用户操作崩溃。
+            Log.w(TAG, "启动前台计时服务失败（后台启动限制/通知权限），计时仍基于单调时钟保持准确，仅通知暂不可见", t)
+        }
+    }
+
+    /** RUNNING 用 200ms 保证精度；IDLE / PAUSED 不耗时间，放宽到 1s 省电。 */
+    private fun nextTickInterval(): Long =
+        if (engine.state.status == TimerStatus.RUNNING) TICK_INTERVAL_MS else IDLE_TICK_INTERVAL_MS
+
+    private companion object {
+        const val TAG = "TimerManager"
+
+        /** RUNNING 时 tick 间隔：200ms 足够 UI 平滑且到点精度高。 */
+        const val TICK_INTERVAL_MS = 200L
+
+        /** IDLE / PAUSED 时 tick 间隔：不消耗时间，1s 足够及时发现外部状态变化。 */
+        const val IDLE_TICK_INTERVAL_MS = 1_000L
+
+        /** RUNNING 时快照周期：进程被杀最多丢 5 秒。 */
+        const val PERIODIC_SNAPSHOT_INTERVAL_MS = 5_000L
     }
 }

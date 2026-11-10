@@ -1,0 +1,709 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.focus.tomato.ui.timer
+
+import android.Manifest
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.focus.tomato.AppContainer
+import com.focus.tomato.R
+import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.Phase
+import com.focus.tomato.domain.model.TaskItem
+import com.focus.tomato.domain.model.TimerStatus
+import com.focus.tomato.domain.model.TimerUiState
+import com.focus.tomato.domain.model.formatClock
+import com.focus.tomato.ui.components.BrandCard
+import com.focus.tomato.ui.components.ConfirmDialog
+import com.focus.tomato.ui.components.FocusIconButton
+import com.focus.tomato.ui.components.FocusScreenBackground
+import com.focus.tomato.ui.components.MiniProgressBar
+import com.focus.tomato.ui.components.PrimaryPillButton
+import com.focus.tomato.ui.theme.FocusTheme
+import com.focus.tomato.ui.theme.SheetShape
+import com.focus.tomato.ui.util.findActivity
+import com.focus.tomato.ui.util.formatDateLabel
+import com.focus.tomato.ui.util.hasNotificationPermission
+import com.focus.tomato.ui.util.openNotificationSettings
+import com.focus.tomato.ui.util.viewModelFactory
+import java.time.LocalDate
+import java.time.LocalTime
+
+/** 番茄钟页入口：负责 ViewModel 与页面级副作用（屏幕常亮）。 */
+@Composable
+fun TimerRoute(
+    container: AppContainer,
+    onOpenSettings: () -> Unit,
+) {
+    val viewModel: TimerViewModel = viewModel(
+        factory = viewModelFactory {
+            TimerViewModel(container.timer, container.taskRepository, container.settingsRepository)
+        },
+    )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val pendingTasks by viewModel.pendingTasks.collectAsStateWithLifecycle()
+
+    KeepScreenOnEffect(enabled = settings.keepScreenOn)
+
+    TimerScreen(
+        state = state,
+        settings = settings,
+        pendingTasks = pendingTasks,
+        viewModel = viewModel,
+        onOpenSettings = onOpenSettings,
+    )
+}
+
+@Composable
+private fun TimerScreen(
+    state: TimerUiState,
+    settings: AppSettings,
+    pendingTasks: List<TaskItem>,
+    viewModel: TimerViewModel,
+    onOpenSettings: () -> Unit,
+) {
+    var showTaskPicker by rememberSaveable { mutableStateOf(false) }
+    var showStopDialog by rememberSaveable { mutableStateOf(false) }
+
+    FocusScreenBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp),
+        ) {
+            Spacer(Modifier.height(14.dp))
+            TimerHeader(onOpenSettings = onOpenSettings)
+            Spacer(Modifier.height(14.dp))
+            NotificationPermissionBanner()
+            Spacer(Modifier.height(10.dp))
+
+            val (phaseStart, phaseEnd) = phaseGradientColors(state.phase)
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                FocusRing(
+                    progress = state.progress,
+                    phase = state.phase,
+                    status = state.status,
+                ) {
+                    RingCenterContent(
+                        phaseLabel = stringResource(phaseLabelRes(state.phase)),
+                        timeText = formatClock(state.remainingMs),
+                        statusText = statusText(state),
+                        cycleIndex = state.cycleIndex,
+                        cycleLength = state.cycleLength,
+                        phaseColor = phaseStart,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            TimerControls(
+                state = state,
+                onStart = viewModel::start,
+                onPause = viewModel::pause,
+                onResume = viewModel::resume,
+                onSkip = viewModel::skip,
+                onReset = viewModel::resetPhase,
+                onStopRequested = { showStopDialog = true },
+            )
+            Spacer(Modifier.height(22.dp))
+            GoalCard(
+                completed = state.completedPomodorosToday,
+                goal = settings.dailyGoalPomodoros,
+            )
+            Spacer(Modifier.height(12.dp))
+            ActiveTaskCard(
+                activeTaskTitle = state.activeTaskTitle,
+                onClick = { showTaskPicker = true },
+            )
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+
+    if (showTaskPicker) {
+        TaskPickerSheet(
+            tasks = pendingTasks,
+            activeTaskId = state.activeTaskId,
+            onSelect = { taskId, title ->
+                viewModel.setActiveTask(taskId, title)
+                showTaskPicker = false
+            },
+            onDismiss = { showTaskPicker = false },
+        )
+    }
+
+    if (showStopDialog) {
+        ConfirmDialog(
+            title = stringResource(R.string.ui_stop_dialog_title),
+            message = stringResource(R.string.ui_stop_dialog_message),
+            confirmText = stringResource(R.string.ui_stop_dialog_confirm),
+            onConfirm = {
+                viewModel.stop()
+                showStopDialog = false
+            },
+            onDismiss = { showStopDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun TimerHeader(onOpenSettings: () -> Unit) {
+    // 每次重组都取当前时间，跨天或长时间停留时问候语与日期也能保持准确。
+    val now = LocalTime.now()
+    val hour = now.hour
+    val today = LocalDate.now()
+    val weekday = stringResource(weekdayRes(today.dayOfWeek.value))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(greetingRes(hour)),
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.ui_date_with_weekday, today.monthValue, today.dayOfMonth, weekday),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FocusIconButton(
+            icon = Icons.Rounded.Settings,
+            contentDescription = stringResource(R.string.ui_cd_settings),
+            onClick = onOpenSettings,
+        )
+    }
+}
+
+/** API 33+ 未授权或系统通知关闭时展示；拒绝后按钮改为「去设置」，可反复尝试。 */
+@Composable
+private fun NotificationPermissionBanner() {
+    val context = LocalContext.current
+    var granted by remember { mutableStateOf(context.hasNotificationPermission()) }
+    var deniedOnce by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = context.hasNotificationPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { result ->
+        granted = result && context.hasNotificationPermission()
+        if (!result) deniedOnce = true
+    }
+
+    if (granted) return
+
+    val canRequest = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !deniedOnce
+    BrandCard(contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.ui_notif_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(if (deniedOnce) R.string.ui_notif_denied else R.string.ui_notif_message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            TextButton(
+                onClick = {
+                    if (canRequest) {
+                        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        context.openNotificationSettings()
+                    }
+                },
+            ) {
+                Text(
+                    text = stringResource(
+                        if (canRequest) R.string.ui_notif_enable else R.string.ui_notif_open_settings,
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+/** 中央控制区：按 IDLE / RUNNING / PAUSED 呈现不同主次操作。 */
+@Composable
+private fun TimerControls(
+    state: TimerUiState,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onSkip: () -> Unit,
+    onReset: () -> Unit,
+    onStopRequested: () -> Unit,
+) {
+    val colors = FocusTheme.colors
+    when (state.status) {
+        TimerStatus.IDLE -> {
+            PrimaryPillButton(
+                text = stringResource(
+                    if (state.phase == Phase.FOCUS) R.string.ui_action_start_focus else R.string.ui_action_start_break,
+                ),
+                onClick = onStart,
+                icon = Icons.Rounded.PlayArrow,
+                modifier = Modifier.fillMaxWidth(),
+                height = 60.dp,
+            )
+        }
+
+        TimerStatus.RUNNING -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PrimaryPillButton(
+                    text = stringResource(R.string.ui_action_pause),
+                    onClick = onPause,
+                    icon = Icons.Rounded.Pause,
+                    modifier = Modifier.weight(1f),
+                    height = 60.dp,
+                )
+                FocusIconButton(
+                    icon = Icons.Rounded.SkipNext,
+                    contentDescription = stringResource(R.string.ui_cd_skip),
+                    onClick = onSkip,
+                    size = 60.dp,
+                    containerColor = colors.tintSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+                FocusIconButton(
+                    icon = Icons.Rounded.Stop,
+                    contentDescription = stringResource(R.string.ui_cd_stop),
+                    onClick = onStopRequested,
+                    size = 60.dp,
+                    containerColor = colors.tintSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+
+        TimerStatus.PAUSED -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PrimaryPillButton(
+                    text = stringResource(R.string.ui_action_resume),
+                    onClick = onResume,
+                    icon = Icons.Rounded.PlayArrow,
+                    modifier = Modifier.weight(1f),
+                    height = 60.dp,
+                )
+                FocusIconButton(
+                    icon = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.ui_cd_reset),
+                    onClick = onReset,
+                    size = 60.dp,
+                    containerColor = colors.tintSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/** 今日目标卡。 */
+@Composable
+private fun GoalCard(completed: Int, goal: Int) {
+    val safeGoal = goal.coerceAtLeast(1)
+    val progress = (completed.toFloat() / safeGoal.toFloat()).coerceIn(0f, 1f)
+    val reached = completed >= safeGoal
+    BrandCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.ui_goal_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "$completed",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = " / $safeGoal",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 3.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        MiniProgressBar(progress = progress, height = 8.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = if (reached) {
+                stringResource(R.string.ui_goal_reached)
+            } else {
+                stringResource(R.string.ui_goal_hint, safeGoal - completed)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (reached) FocusTheme.colors.success else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 关联任务卡：点击打开任务选择面板。 */
+@Composable
+private fun ActiveTaskCard(activeTaskTitle: String?, onClick: () -> Unit) {
+    val bound = !activeTaskTitle.isNullOrBlank()
+    BrandCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (bound) Icons.Rounded.TaskAlt else Icons.Rounded.LinkOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.ui_active_task_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = activeTaskTitle ?: stringResource(R.string.ui_active_task_none),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!bound) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.ui_active_task_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(if (bound) R.string.ui_action_change else R.string.ui_action_add),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** 任务选择底部面板。 */
+@Composable
+private fun TaskPickerSheet(
+    tasks: List<TaskItem>,
+    activeTaskId: Long?,
+    onSelect: (Long?, String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = SheetShape,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ui_task_picker_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.ui_task_picker_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            PickerRow(
+                title = stringResource(R.string.ui_task_picker_none),
+                subtitle = null,
+                icon = Icons.Rounded.LinkOff,
+                selected = activeTaskId == null,
+                onClick = { onSelect(null, null) },
+            )
+            if (tasks.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ui_task_picker_empty),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.ui_task_picker_empty_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    items(items = tasks, key = { it.id }) { task ->
+                        PickerRow(
+                            title = task.title,
+                            subtitle = stringResource(
+                                R.string.ui_task_progress_value,
+                                task.completedPomodoros,
+                                task.estimatedPomodoros,
+                            ),
+                            icon = Icons.Rounded.TaskAlt,
+                            selected = task.id == activeTaskId,
+                            onClick = { onSelect(task.id, task.title) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = FocusTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                } else {
+                    Color.Transparent
+                },
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(colors.tintSurface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** 设置开启且停留在本页时保持屏幕常亮，离开页面自动清除。 */
+@Composable
+private fun KeepScreenOnEffect(enabled: Boolean) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    DisposableEffect(activity, enabled) {
+        if (activity != null && enabled) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+}
+
+private fun phaseLabelRes(phase: Phase): Int = when (phase) {
+    Phase.FOCUS -> R.string.ui_phase_focus
+    Phase.SHORT_BREAK -> R.string.ui_phase_short_break
+    Phase.LONG_BREAK -> R.string.ui_phase_long_break
+}
+
+@Composable
+private fun statusText(state: TimerUiState): String = when (state.status) {
+    TimerStatus.RUNNING -> stringResource(
+        if (state.phase == Phase.FOCUS) R.string.ui_status_focusing else R.string.ui_status_resting,
+    )
+    TimerStatus.PAUSED -> stringResource(R.string.ui_status_paused)
+    TimerStatus.IDLE -> stringResource(R.string.ui_status_idle_ready)
+}
+
+private fun greetingRes(hour: Int): Int = when {
+    hour < 5 -> R.string.ui_greeting_dawn
+    hour < 9 -> R.string.ui_greeting_morning
+    hour < 12 -> R.string.ui_greeting_forenoon
+    hour < 14 -> R.string.ui_greeting_noon
+    hour < 18 -> R.string.ui_greeting_afternoon
+    else -> R.string.ui_greeting_evening
+}
+
+private fun weekdayRes(dayOfWeek: Int): Int = when (dayOfWeek) {
+    1 -> R.string.ui_weekday_1
+    2 -> R.string.ui_weekday_2
+    3 -> R.string.ui_weekday_3
+    4 -> R.string.ui_weekday_4
+    5 -> R.string.ui_weekday_5
+    6 -> R.string.ui_weekday_6
+    else -> R.string.ui_weekday_7
+}

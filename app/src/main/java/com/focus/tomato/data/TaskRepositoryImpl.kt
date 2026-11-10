@@ -110,7 +110,7 @@ class TaskRepositoryImpl(private val database: FocusDatabase) : TaskRepository {
                     "SET ${DbSchema.COL_COMPLETED_POMODOROS} = " +
                     "MAX(0, ${DbSchema.COL_COMPLETED_POMODOROS} + ?) " +
                     "WHERE ${DbSchema.COL_ID} = ?",
-                arrayOf(delta, id),
+                arrayOf<Any>(delta, id),
             )
             publish(db)
         }

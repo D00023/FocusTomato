@@ -1,47 +1,228 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.focus.tomato.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import com.focus.tomato.AppContainer
-import com.focus.tomato.domain.model.formatClock
-import com.focus.tomato.ui.theme.FocusTomatoTheme
+import com.focus.tomato.R
+import com.focus.tomato.domain.model.AppSettings
 
-/**
- * 临时占位实现（Lead 骨架）。OWNER=ui：替换整个 ui 包，实现完整的
- * 计时页 / 任务页 / 统计页 / 设置页、底部导航、主题与权限申请。
- *
- * 入口契约（MainActivity 依赖）：`fun FocusTomatoApp(container: AppContainer)`。
- */
+import com.focus.tomato.ui.settings.SettingsRoute
+import com.focus.tomato.ui.stats.StatsRoute
+import com.focus.tomato.ui.tasks.TasksRoute
+import com.focus.tomato.ui.theme.FocusTheme
+import com.focus.tomato.ui.theme.FocusTomatoTheme
+import com.focus.tomato.ui.timer.TimerRoute
+import com.focus.tomato.ui.util.viewModelFactory
+
+/** 底部导航路由。 */
+object Routes {
+    const val TIMER = "timer"
+    const val TASKS = "tasks"
+    const val STATS = "stats"
+    const val SETTINGS = "settings"
+}
+
+private data class NavItem(
+    val route: String,
+    val labelRes: Int,
+    val icon: ImageVector,
+)
+
+private val navItems = listOf(
+    NavItem(Routes.TIMER, R.string.ui_tab_timer, Icons.Rounded.Timer),
+    NavItem(Routes.TASKS, R.string.ui_tab_tasks, Icons.Rounded.TaskAlt),
+    NavItem(Routes.STATS, R.string.ui_tab_stats, Icons.Rounded.BarChart),
+    NavItem(Routes.SETTINGS, R.string.ui_tab_settings, Icons.Rounded.Settings),
+)
+
+/** 应用根：主题跟随 [AppSettings]，底部导航 + 四个页面。 */
 @Composable
 fun FocusTomatoApp(container: AppContainer) {
-    FocusTomatoTheme {
-        val state by container.timer.state.collectAsStateWithLifecycle()
-        Scaffold { padding ->
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
+    val appViewModel: AppViewModel = viewModel(
+        factory = viewModelFactory { AppViewModel(container.settingsRepository) },
+    )
+    val settings by appViewModel.settings.collectAsStateWithLifecycle()
+
+    FocusTomatoTheme(
+        themeMode = settings.themeMode,
+        dynamicColor = settings.dynamicColor,
+    ) {
+        val navController = rememberNavController()
+        val backStackEntry by navController.currentBackStackEntryAsState()
+        val currentRoute = backStackEntry?.destination?.route ?: Routes.TIMER
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                FocusBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = { route -> navController.navigateToTab(route) },
+                )
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.TIMER,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("番茄专注", style = MaterialTheme.typography.headlineMedium)
-                    Spacer(Modifier.height(16.dp))
-                    Text(formatClock(state.remainingMs), style = MaterialTheme.typography.displayLarge)
-                    Spacer(Modifier.height(8.dp))
-                    Text("${state.phase.label} · ${state.status.name}")
+                composable(Routes.TIMER) {
+                    TimerRoute(
+                        container = container,
+                        onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
+                    )
+                }
+                composable(Routes.TASKS) {
+                    TasksRoute(container = container)
+                }
+                composable(Routes.STATS) {
+                    StatsRoute(
+                        container = container,
+                        onStartFocus = { navController.navigateToTab(Routes.TIMER) },
+                    )
+                }
+                composable(Routes.SETTINGS) {
+                    SettingsRoute(container = container)
                 }
             }
         }
+    }
+}
+
+/** 切换 tab：单实例 + 保存/恢复各页状态，返回键行为符合预期。 */
+private fun NavHostController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun FocusBottomBar(
+    currentRoute: String,
+    onNavigate: (String) -> Unit,
+) {
+    val colors = FocusTheme.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 10.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = if (colors.isDark) MaterialTheme.colorScheme.surfaceContainer else colors.card,
+            border = BorderStroke(1.dp, colors.cardBorder),
+            shadowElevation = if (colors.isDark) 0.dp else 8.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                navItems.forEach { item ->
+                    FocusNavItem(
+                        item = item,
+                        selected = currentRoute == item.route,
+                        onClick = { onNavigate(item.route) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusNavItem(
+    item: NavItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FocusTheme.colors
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(if (selected) colors.tintSurface else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = stringResource(item.labelRes),
+                tint = contentColor,
+                modifier = Modifier.size(21.dp),
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = stringResource(item.labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+        )
     }
 }

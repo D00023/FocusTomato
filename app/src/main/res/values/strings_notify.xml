@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  计时内核（前台服务通知）全部用户可见文案。OWNER=core。
+  约定：字符串名统一以 notif_ 前缀；不得跨模块复用 ui_ 前缀。
+  文案风格：简洁、动作导向，锁屏一眼可读。
+-->
+<resources>
+
+    <!-- ============ 通知频道 ============ -->
+    <string name="notif_channel_timer_name">番茄钟计时</string>
+    <string name="notif_channel_timer_description">常驻显示当前专注或休息阶段的倒计时，可直接暂停、跳过或停止。</string>
+
+    <!-- ============ 通知标题（阶段文案） ============ -->
+    <string name="notif_title_focus">专注中</string>
+    <string name="notif_title_short_break">休息一下</string>
+    <string name="notif_title_long_break">长休息时间</string>
+    <string name="notif_title_paused">已暂停</string>
+    <string name="notif_title_idle">番茄钟</string>
+
+    <!-- ============ 通知内容（标题 = 阶段 + 倒计时） ============ -->
+    <string name="notif_format_running">%1$s · %2$s</string>
+    <string name="notif_cycle_progress">第 %1$d/%2$d 个番茄</string>
+    <string name="notif_content_task_cycle">任务：%1$s · 第 %2$d/%3$d 个番茄</string>
+    <string name="notif_task_prefix">任务：%1$s</string>
+    <string name="notif_break_hint">休息一下，为下一轮专注蓄力</string>
+    <string name="notif_icon_desc">番茄专注计时通知</string>
+
+    <!-- ============ 通知动作按钮 ============ -->
+    <string name="notif_action_pause">暂停</string>
+    <string name="notif_action_resume">继续</string>
+    <string name="notif_action_skip">跳过</string>
+    <string name="notif_action_stop">停止</string>
+
+</resources>
