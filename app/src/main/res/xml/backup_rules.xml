@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- 进行中的计时快照与设备时钟相关，不参与备份 -->
+    <exclude domain="sharedpref" path="focus_tomato_timer.xml" />
+</full-backup-content>

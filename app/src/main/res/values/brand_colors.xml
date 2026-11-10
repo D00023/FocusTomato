@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌色。OWNER=assets：可自由替换，但需保留以下资源名。 -->
+    <color name="splash_background">#FFF6F2</color>
+    <color name="ic_launcher_background">#E8553E</color>
+</resources>

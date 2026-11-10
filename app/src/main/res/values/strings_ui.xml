@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  UI 层全部用户可见文案。OWNER=android-ui。
+  约定：字符串名统一以 ui_ 前缀；不得使用 notif_ 前缀（归属 core）。
+-->
+<resources>
+
+    <!-- ============ 通用 ============ -->
+    <string name="ui_app_name">番茄专注</string>
+    <string name="ui_action_cancel">取消</string>
+    <string name="ui_action_confirm">确定</string>
+    <string name="ui_action_save">保存</string>
+    <string name="ui_action_delete">删除</string>
+    <string name="ui_action_close">关闭</string>
+    <string name="ui_action_got_it">知道了</string>
+    <string name="ui_action_add">添加</string>
+    <string name="ui_action_edit">编辑</string>
+    <string name="ui_action_more">更多</string>
+
+    <!-- ============ 底部导航 ============ -->
+    <string name="ui_tab_timer">番茄钟</string>
+    <string name="ui_tab_tasks">任务</string>
+    <string name="ui_tab_stats">统计</string>
+    <string name="ui_tab_settings">设置</string>
+
+    <!-- ============ 日期 / 问候 ============ -->
+    <string name="ui_greeting_dawn">夜深了</string>
+    <string name="ui_greeting_morning">早上好</string>
+    <string name="ui_greeting_forenoon">上午好</string>
+    <string name="ui_greeting_noon">中午好</string>
+    <string name="ui_greeting_afternoon">下午好</string>
+    <string name="ui_greeting_evening">晚上好</string>
+    <string name="ui_timer_slogan">专注当下，种出你的番茄</string>
+    <string name="ui_date_with_weekday">%1$d月%2$d日 %3$s</string>
+    <string name="ui_weekday_1">周一</string>
+    <string name="ui_weekday_2">周二</string>
+    <string name="ui_weekday_3">周三</string>
+    <string name="ui_weekday_4">周四</string>
+    <string name="ui_weekday_5">周五</string>
+    <string name="ui_weekday_6">周六</string>
+    <string name="ui_weekday_7">周日</string>
+
+    <!-- ============ 计时阶段 / 状态 ============ -->
+    <string name="ui_phase_focus">专注</string>
+    <string name="ui_phase_short_break">短休息</string>
+    <string name="ui_phase_long_break">长休息</string>
+    <string name="ui_status_idle_ready">准备开始</string>
+    <string name="ui_status_focusing">专注中…</string>
+    <string name="ui_status_resting">休息中…</string>
+    <string name="ui_status_paused">已暂停</string>
+    <string name="ui_status_focus_hint">保持专注，你可以的</string>
+    <string name="ui_status_rest_hint">放松一下，稍后继续</string>
+    <string name="ui_timer_cycle_position">第 %1$d / %2$d 个番茄</string>
+    <string name="ui_timer_duration_hint">专注 %1$d 分钟</string>
+    <string name="ui_timer_break_duration_hint">休息 %1$d 分钟</string>
+
+    <!-- ============ 计时操作 ============ -->
+    <string name="ui_action_start_focus">开始专注</string>
+    <string name="ui_action_start_break">开始休息</string>
+    <string name="ui_action_pause">暂停</string>
+    <string name="ui_action_resume">继续</string>
+    <string name="ui_action_skip">跳过</string>
+    <string name="ui_action_reset">重置</string>
+    <string name="ui_action_stop">停止</string>
+    <string name="ui_action_end_session">结束本次</string>
+    <string name="ui_action_skip_break">跳过休息</string>
+    <string name="ui_action_change">更换</string>
+    <string name="ui_stop_dialog_title">结束本次计时？</string>
+    <string name="ui_stop_dialog_message">当前进度不会计入统计，确定要结束吗？</string>
+    <string name="ui_stop_dialog_confirm">结束</string>
+    <string name="ui_reset_message">已重置当前阶段</string>
+    <string name="ui_skip_message">已跳过当前阶段</string>
+
+    <!-- ============ 今日目标 / 当前任务 ============ -->
+    <string name="ui_goal_title">今日目标</string>
+    <string name="ui_goal_value">%1$d / %2$d</string>
+    <string name="ui_goal_reached">今日目标已达成</string>
+    <string name="ui_goal_hint">再完成 %1$d 个番茄达成目标</string>
+    <string name="ui_active_task_title">当前任务</string>
+    <string name="ui_active_task_none">未关联任务</string>
+    <string name="ui_active_task_hint">点击关联一个任务</string>
+    <string name="ui_task_picker_title">选择专注任务</string>
+    <string name="ui_task_picker_subtitle">专注记录会关联到选中的任务</string>
+    <string name="ui_task_picker_empty">还没有进行中的任务</string>
+    <string name="ui_task_picker_empty_hint">先到任务页创建一个任务吧</string>
+    <string name="ui_task_picker_none">不关联任务</string>
+    <string name="ui_task_count_unit">%1$d 个番茄</string>
+
+    <!-- ============ 通知权限 ============ -->
+    <string name="ui_notif_title">开启通知提醒</string>
+    <string name="ui_notif_message">计时结束时提醒你，切到后台也不会错过</string>
+    <string name="ui_notif_enable">开启</string>
+    <string name="ui_notif_open_settings">去设置</string>
+    <string name="ui_notif_denied">未获得通知权限，可在系统设置中开启</string>
+
+    <!-- ============ 任务页 ============ -->
+    <string name="ui_tasks_title">任务</string>
+    <string name="ui_tasks_subtitle_empty">列出今天要紧的事</string>
+    <string name="ui_tasks_subtitle_active">%1$d 个进行中</string>
+    <string name="ui_tasks_subtitle_active_done">%1$d 个进行中 · %2$d 个已完成</string>
+    <string name="ui_task_add">新建任务</string>
+    <string name="ui_task_editor_new_title">新建任务</string>
+    <string name="ui_task_editor_edit_title">编辑任务</string>
+    <string name="ui_task_field_title">任务名称</string>
+    <string name="ui_task_field_title_placeholder">例如：写完项目周报</string>
+    <string name="ui_task_field_title_error">请输入任务名称</string>
+    <string name="ui_task_field_note">备注</string>
+    <string name="ui_task_field_note_placeholder">补充一些细节，帮自己更快进入状态</string>
+    <string name="ui_task_field_estimate">预估番茄数</string>
+    <string name="ui_task_estimate_hint">1 个番茄 ≈ %1$d 分钟</string>
+    <string name="ui_task_done_badge">已完成</string>
+    <string name="ui_task_active_badge">专注中</string>
+    <string name="ui_task_action_set_active">设为当前专注</string>
+    <string name="ui_task_action_mark_done">标记完成</string>
+    <string name="ui_task_action_reopen">恢复为待办</string>
+    <string name="ui_task_progress_value">%1$d / %2$d</string>
+    <string name="ui_task_progress_label">番茄进度</string>
+    <string name="ui_task_delete_action">删除任务</string>
+    <string name="ui_task_delete_title">删除该任务？</string>
+    <string name="ui_task_delete_message">「%1$s」会被删除，历史专注记录不受影响。</string>
+    <string name="ui_task_saved">任务已保存</string>
+    <string name="ui_task_save_failed">保存失败，请重试</string>
+    <string name="ui_task_deleted">任务已删除</string>
+    <string name="ui_task_delete_failed">删除失败，请重试</string>
+    <string name="ui_task_activated">已设为当前专注任务</string>
+    <string name="ui_task_empty_title">还没有任务</string>
+    <string name="ui_task_empty_message">写下今天想完成的事，一个一个来。</string>
+    <string name="ui_task_empty_action">添加第一个任务</string>
+    <string name="ui_tasks_section_done">已完成 %1$d</string>
+
+    <!-- ============ 统计页 ============ -->
+    <string name="ui_stats_title">统计</string>
+    <string name="ui_stats_subtitle">每一份专注都有迹可循</string>
+    <string name="ui_stats_today_title">今日概览</string>
+    <string name="ui_stats_today_pomodoros">番茄数</string>
+    <string name="ui_stats_today_minutes">专注分钟</string>
+    <string name="ui_stats_today_tasks">完成任务</string>
+    <string name="ui_stats_streak_badge">连续 %1$d 天</string>
+    <string name="ui_stats_week_title">近 7 天</string>
+    <string name="ui_stats_week_subtitle">每天专注的分钟数</string>
+    <string name="ui_stats_heat_title">近 30 天</string>
+    <string name="ui_stats_heat_subtitle">颜色越深，专注越多</string>
+    <string name="ui_stats_heat_less">少</string>
+    <string name="ui_stats_heat_more">多</string>
+    <string name="ui_stats_hour_title">24 小时分布</string>
+    <string name="ui_stats_hour_subtitle">今天的专注时段分布</string>
+    <string name="ui_stats_hour_peak">最专注时段 %1$s</string>
+    <string name="ui_stats_hour_empty">今天还没有专注记录</string>
+    <string name="ui_stats_recent_title">最近专注</string>
+    <string name="ui_stats_recent_empty">暂无专注记录</string>
+    <string name="ui_stats_empty_title">还没有专注记录</string>
+    <string name="ui_stats_empty_message">完成第一个番茄后，你的专注轨迹会出现在这里。</string>
+    <string name="ui_stats_empty_action">开始第一个番茄</string>
+    <string name="ui_stats_minutes_value">%1$d 分钟</string>
+    <string name="ui_stats_minutes_short">%1$d 分</string>
+    <string name="ui_stats_avg_daily">日均 %1$d 分钟</string>
+    <string name="ui_stats_total_focus">累计专注 %1$d 分钟</string>
+    <string name="ui_stats_total_pomodoros">累计 %1$d 个番茄</string>
+    <string name="ui_stats_active_days">%1$d 天有专注</string>
+    <string name="ui_stats_session_completed">已完成</string>
+    <string name="ui_stats_session_interrupted">未完成</string>
+    <string name="ui_stats_no_task">未关联任务</string>
+    <string name="ui_stats_date_30d_label">30 天前</string>
+    <string name="ui_stats_date_today_label">今天</string>
+    <string name="ui_stats_hour_tick_0">0时</string>
+    <string name="ui_stats_hour_tick_1">6时</string>
+    <string name="ui_stats_hour_tick_2">12时</string>
+    <string name="ui_stats_hour_tick_3">18时</string>
+    <string name="ui_stats_hour_tick_4">24时</string>
+    <string name="ui_stats_month_total">近 30 天 %1$d 个番茄</string>
+    <string name="ui_stats_week_total">近 7 天 %1$d 个番茄</string>
+
+    <!-- ============ 设置页 ============ -->
+    <string name="ui_settings_title">设置</string>
+    <string name="ui_settings_subtitle">调成适合自己的专注节奏</string>
+    <string name="ui_settings_group_timer">计时</string>
+    <string name="ui_settings_group_reminder">提醒</string>
+    <string name="ui_settings_group_general">通用</string>
+    <string name="ui_settings_group_data">数据</string>
+    <string name="ui_settings_group_about">关于</string>
+    <string name="ui_settings_focus_minutes">专注时长</string>
+    <string name="ui_settings_short_break_minutes">短休息时长</string>
+    <string name="ui_settings_long_break_minutes">长休息时长</string>
+    <string name="ui_settings_cycles">长休息周期</string>
+    <string name="ui_settings_cycles_value">%1$d 个番茄后</string>
+    <string name="ui_settings_auto_start_break">自动开始休息</string>
+    <string name="ui_settings_auto_start_break_desc">专注结束后自动进入休息</string>
+    <string name="ui_settings_auto_start_focus">自动开始专注</string>
+    <string name="ui_settings_auto_start_focus_desc">休息结束后自动开始下一个番茄</string>
+    <string name="ui_settings_sound">提示音</string>
+    <string name="ui_settings_sound_desc">阶段结束时播放提醒音</string>
+    <string name="ui_settings_sound_choose">选择提示音</string>
+    <string name="ui_settings_sound_preview">试听</string>
+    <string name="ui_settings_sound_bell">清脆铃声</string>
+    <string name="ui_settings_sound_chime">柔和钟声</string>
+    <string name="ui_settings_sound_wood">木质敲击</string>
+    <string name="ui_settings_sound_digital">电子提示</string>
+    <string name="ui_settings_vibration">振动</string>
+    <string name="ui_settings_vibration_desc">阶段结束时轻振提醒</string>
+    <string name="ui_settings_keep_screen">屏幕常亮</string>
+    <string name="ui_settings_keep_screen_desc">停留在番茄钟页面时不熄屏</string>
+    <string name="ui_settings_daily_goal">每日目标</string>
+    <string name="ui_settings_daily_goal_value">%1$d 个番茄</string>
+    <string name="ui_settings_theme">主题模式</string>
+    <string name="ui_settings_theme_system">跟随系统</string>
+    <string name="ui_settings_theme_light">浅色</string>
+    <string name="ui_settings_theme_dark">深色</string>
+    <string name="ui_settings_dynamic_color">动态取色</string>
+    <string name="ui_settings_dynamic_color_desc">使用壁纸生成的主题配色</string>
+    <string name="ui_settings_dynamic_color_unsupported">需要 Android 12 及以上系统</string>
+    <string name="ui_settings_clear_data">清空统计数据</string>
+    <string name="ui_settings_clear_data_desc">删除全部专注记录，任务与设置保留</string>
+    <string name="ui_settings_clear_title">清空统计数据？</string>
+    <string name="ui_settings_clear_message">全部专注记录与统计将被永久删除，此操作无法撤销。</string>
+    <string name="ui_settings_clear_confirm">清空</string>
+    <string name="ui_settings_cleared">统计数据已清空</string>
+    <string name="ui_settings_clear_failed">清空失败，请稍后重试</string>
+    <string name="ui_settings_saved_failed">设置保存失败，请重试</string>
+    <string name="ui_settings_about">关于番茄专注</string>
+    <string name="ui_settings_about_desc">版本 %1$s · 数据仅存本机</string>
+    <string name="ui_settings_about_version">版本 %1$s</string>
+    <string name="ui_settings_about_privacy_title">隐私说明</string>
+    <string name="ui_settings_about_privacy">所有数据仅保存在本机，不会上传或共享；无需登录，无广告追踪。</string>
+    <string name="ui_settings_about_slogan">专注当下，收获从容</string>
+    <string name="ui_settings_value_minutes">%1$d 分钟</string>
+    <string name="ui_picker_minutes_unit">分钟</string>
+    <string name="ui_picker_cycles_unit">个番茄</string>
+    <string name="ui_picker_title_focus">专注时长</string>
+    <string name="ui_picker_title_short_break">短休息时长</string>
+    <string name="ui_picker_title_long_break">长休息时长</string>
+    <string name="ui_picker_title_cycles">长休息周期</string>
+    <string name="ui_picker_title_goal">每日目标</string>
+    <string name="ui_theme_dialog_title">主题模式</string>
+
+    <!-- ============ 无障碍描述 ============ -->
+    <string name="ui_cd_settings">打开设置</string>
+    <string name="ui_cd_close">关闭</string>
+    <string name="ui_cd_skip">跳过当前阶段</string>
+    <string name="ui_cd_stop">停止计时</string>
+    <string name="ui_cd_pause">暂停计时</string>
+    <string name="ui_cd_resume">继续计时</string>
+    <string name="ui_cd_reset">重置当前阶段</string>
+    <string name="ui_cd_add_task">新建任务</string>
+    <string name="ui_cd_delete_task">删除任务</string>
+    <string name="ui_cd_task_done">切换完成状态</string>
+    <string name="ui_cd_set_active">设为当前专注任务</string>
+    <string name="ui_cd_clear_task">取消关联任务</string>
+    <string name="ui_cd_pick_sound">试听提示音</string>
+    <string name="ui_cd_goal_progress">今日目标进度</string>
+    <string name="ui_cd_task_progress">番茄进度</string>
+    <string name="ui_cd_app_logo">番茄专注图标</string>
+    <string name="ui_cd_back">返回</string>
+    <string name="ui_cd_timer_progress">阶段进度</string>
+
+</resources>

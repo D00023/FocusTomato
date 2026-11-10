@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 防止 R8 resource shrinker 删除通过 getIdentifier() 动态加载的提示音资源。 -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/*" />
