@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.ThemeMode
 import com.focus.tomato.domain.repository.SettingsRepository
 import java.io.IOException
@@ -47,6 +48,8 @@ private object SettingsKeys {
     val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
     val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
     val DAILY_GOAL_POMODOROS = intPreferencesKey("daily_goal_pomodoros")
+    val GOAL_MODE = stringPreferencesKey("goal_mode")
+    val DAILY_GOAL_MINUTES = intPreferencesKey("daily_goal_minutes")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
 }
@@ -109,6 +112,9 @@ private fun Preferences.toAppSettings(): AppSettings {
             keepScreenOn = this[SettingsKeys.KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
             dailyGoalPomodoros = this[SettingsKeys.DAILY_GOAL_POMODOROS]
                 ?: defaults.dailyGoalPomodoros,
+            goalMode = parseGoalMode(this[SettingsKeys.GOAL_MODE]),
+            dailyGoalMinutes = this[SettingsKeys.DAILY_GOAL_MINUTES]
+                ?: defaults.dailyGoalMinutes,
             themeMode = parseThemeMode(this[SettingsKeys.THEME_MODE]),
             dynamicColor = this[SettingsKeys.DYNAMIC_COLOR] ?: defaults.dynamicColor,
         ),
@@ -118,6 +124,10 @@ private fun Preferences.toAppSettings(): AppSettings {
 /** 枚举按 name 持久化；未知值（版本降级、手写坏数据）回退 SYSTEM，绝不崩溃。 */
 private fun parseThemeMode(raw: String?): ThemeMode =
     ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
+
+/** 目标计量方式同样按 name 持久化，未知值回退到默认的「按番茄数」。 */
+private fun parseGoalMode(raw: String?): DailyGoalMode =
+    DailyGoalMode.entries.firstOrNull { it.name == raw } ?: DailyGoalMode.POMODORO
 
 /** AppSettings → 全量写回 Preferences，保证不会残留旧字段值。 */
 private fun MutablePreferences.writeAll(settings: AppSettings) {
@@ -132,6 +142,8 @@ private fun MutablePreferences.writeAll(settings: AppSettings) {
     this[SettingsKeys.VIBRATION_ENABLED] = settings.vibrationEnabled
     this[SettingsKeys.KEEP_SCREEN_ON] = settings.keepScreenOn
     this[SettingsKeys.DAILY_GOAL_POMODOROS] = settings.dailyGoalPomodoros
+    this[SettingsKeys.GOAL_MODE] = settings.goalMode.name
+    this[SettingsKeys.DAILY_GOAL_MINUTES] = settings.dailyGoalMinutes
     this[SettingsKeys.THEME_MODE] = settings.themeMode.name
     this[SettingsKeys.DYNAMIC_COLOR] = settings.dynamicColor
 }

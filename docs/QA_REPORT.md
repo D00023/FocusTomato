@@ -1,7 +1,7 @@
-# QA 验收报告 — 番茄专注 v1.0.0
+# QA 验收报告 — 番茄专注 v1.1.0
 
-> 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据。
-> 所有截图位于 `docs/qa/`，APK 位于 `dist/`。
+> 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据；v1.1.0（首页快捷设置）于 2026-12-01 补充验收。
+> 所有截图位于 `docs/qa/` 与 `docs/home-quick-settings/`，APK 位于 `dist/`。
 
 ## 1. 验收环境
 
@@ -13,7 +13,7 @@
 | Android SDK | compileSdk 35，build-tools 35.0.0，platform-tools 37.0.1 |
 | 运行设备 | Android Emulator（Pixel 6 规格，1080×2400，Android 15 / API 35，x86_64，google_apis） |
 | 兼容性设备 | Android Emulator（1080×2400，Android 8.0 / API 26，x86_64，google_apis，3 键导航） |
-| 安装包 | `dist/FocusTomato-v1.0.0.apk`（release，R8 混淆压缩，2,015,035 字节；SHA-256 `3DF00904BCCC4A2BE88D852E72C134D96C5FA92D1F82ED04BB34838C1978E2F7`） |
+| 安装包 | `dist/FocusTomato-v1.1.0.apk`（release，R8 混淆压缩，2,045,319 字节；SHA-256 `7D9BC46C5E05B7AFAC0B7DB4C508F5F4CD96B350ABCAD7D1821C0ABD6CA2F983`） |
 | 签名 | APK Signature Scheme v2 校验通过；**使用 Android Debug 证书**（环境安全策略禁止生成发布密钥，详见第 6 节） |
 
 ## 2. 构建与自动化测试门禁
@@ -21,12 +21,12 @@
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
 | 主源码编译 | `tools\build.cmd -Task compileDebugKotlin` | BUILD SUCCESSFUL，0 error |
-| JVM 单元测试 | `tools\build.cmd -Task testDebugUnitTest` | BUILD SUCCESSFUL，**45 / 45 通过**（TimerEngineTest 22、StatsCalculatorTest 16、SettingsClampTest 7），0 失败 0 跳过 |
-| Debug APK | `tools\build.cmd -Task assembleDebug` | BUILD SUCCESSFUL，`app-debug.apk` 18,213,501 B |
-| Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,015,035 B（R8 + resource shrink） |
-| Lint | `tools\build.cmd -Task lintDebug` | BUILD SUCCESSFUL，**0 error / 43 warning**（38 条未使用资源、2 条 getIdentifier 反射提示、1 条 Modifier 顺序等，均无运行时影响） |
+| JVM 单元测试 | `tools\build.cmd -Task testDebugUnitTest` | BUILD SUCCESSFUL，**47 / 47 通过**（TimerEngineTest 22、StatsCalculatorTest 16、SettingsClampTest 9），0 失败 0 跳过 |
+| Debug APK | `tools\build.cmd -Task assembleDebug` | BUILD SUCCESSFUL，`app-debug.apk` 18,251,265 B |
+| Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,045,319 B（R8 + resource shrink） |
+| Lint | `tools\build.cmd -Task lintDebug` | BUILD SUCCESSFUL，**0 error / 44 warning**（未使用资源、getIdentifier 反射提示、Modifier 顺序等，均无运行时影响） |
 | APK 签名校验 | `apksigner verify --print-certs` | Verifies；v2 scheme: true |
-| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 1 / versionName 1.0.0，minSdk 26，targetSdk 35，label「番茄专注」 |
+| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 2 / versionName 1.1.0，minSdk 26，targetSdk 35，label「番茄专注」 |
 
 依赖注入/架构检查（静态）：`AppContainer` 为唯一依赖入口，UI 仅通过 `container.*` 访问 data 与 Timer，未直接引用 `TimerEngine`；无 INTERNET 权限；数据全部存储在本机（SQLite + DataStore），无账号、无遥测。
 
@@ -53,8 +53,11 @@
 | 17 | 长休息周期 | 将长休息周期设为 2 个番茄后完成第 2 个番茄 | 自动进入**长休息**（15:00 倒计时），周期圆点显示 2 个已完成、今日 2/8，计时通知同步 | `16_long_break_triggered.png`、`17_long_break.png` |
 | 18 | 长休息跳过 | 长休息中点「跳过当前阶段」 | 回到专注 IDLE 01:00，跳过不计入统计 | `18_after_skip_long_break.png` |
 | 19 | 崩溃检查 | 全程采集 `adb logcat -b crash` | **空**（无 FATAL / 无 ANR） | — |
+| 20 | 首页修改单次专注时长 | 番茄钟页点「单次专注：25 分钟」快捷行 → + 一次 → 确定 | 对话框值 25→30；首页快捷行更新为「单次专注：30 分钟」并弹 Toast；重启应用后仍为 30 分钟（DataStore 持久化） | `01_focus_duration_dialog.png` |
+| 21 | 每日目标切换为时间目标 | 点「今日目标」卡 → 选「按专注时长」→ 预置 180 → 确定 → 再改为 120 | 目标卡显示 `0 / 180 分钟` 与「再专注 180 分钟达成目标」；改 120 后显示 `/ 120 分钟`；重开对话框正确回显「按专注时长 + 120」 | `02_goal_dialog_minutes.png` |
+| 22 | 时间目标进度累计 | 将专注时长设为 1 分钟，跑完 1 个番茄 | 自动进入短休息；目标卡显示 `/ 120 分钟` 与「再专注 119 分钟达成目标」——时间目标按专注分钟真实累计（1/120）；切回「按番茄数 8」后显示 `/ 8 个` 与「再完成 7 个番茄达成目标」 | `05_home_minute_goal_progress.png`、`04_home_count_goal.png` |
 
-结果：**API 35 上 19 / 19 场景通过**，另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
+结果：**API 35 上 22 / 22 场景通过**（v1.0.0 基线 19 项 + v1.1.0 首页快捷设置 3 项），另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
 
 ### 3.1 API 26（Android 8.0）兼容性冒烟
 
@@ -74,6 +77,7 @@
 - 任务：新建/编辑/预估番茄数/备注/完成/恢复/删除/设为当前任务，番茄数与任务绑定计数，未完成在前已完成在后的排序。
 - 统计：今日概览、近 7 天柱状图、近 30 天热力图、24 小时分布、最近记录、连续天数与最佳连续、累计与日均。
 - 设置：时长/周期/每日目标步进对话框（含预设）、提示音 4 选 + 试听、振动、屏幕常亮、自动开始开关、主题三态、动态取色（Android 12+）、清空统计数据、关于/版本/隐私说明。
+- 首页快捷设置（v1.1.0）：番茄钟页可直接修改单次专注时长（1–180 分钟、步长 5、预设 15/25/45/60），点「今日目标」卡可在「按番茄数（1–48）」与「按专注时长（15–600 分钟）」两种目标间切换；时间目标按当日已完成专注的分钟数累计进度，设置页与首页共用同一目标对话框，改完立即保存。
 - 后台：specialUse 前台服务 + 低优先级常驻通知 + 通知内 暂停/继续/跳过/停止 + PARTIAL_WAKE_LOCK + 快照恢复；划掉最近任务/进程被杀后计时连续、数据不丢。
 - 深色模式、动态取色、无障碍内容描述（关键图标均有 contentDescription）、字符串全部资源化（无硬编码中文，`strings_ui.xml` / `strings_notify.xml`）。
 
@@ -94,15 +98,15 @@
 1. 若项目根目录存在 `keystore.properties`（字段 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`），自动使用正式 release 签名；
 2. 否则回退到 Android 标准 **debug 签名**，保证 `assembleRelease` 产物可直接安装。
 
-因此本次交付的 `dist/FocusTomato-v1.0.0.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
+因此本次交付的 `dist/FocusTomato-v1.1.0.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
 
 ## 7. 已知非阻塞问题
 
 - `res/values/strings_notify.xml` 中 `notif_icon_desc` 当前未引用（核心模块已删除 `setContentDescription` 调用），仅 lint 提示，无运行时影响。
-- `tools\build.cmd -Task lintDebug` 当前为 **0 error / 43 warning**：38 条 `UnusedResources`（主题/字符串中的预留资源，保留以便后续扩展）、2 条 `DiscouragedApi`（`getIdentifier` 动态找 raw 资源，属刻意设计并以 `R.raw.*` 兜底）、`ModifierParameter` 顺序、`MonochromeLauncherIcon`（v33 目录已提供 monochrome 变体，lint 只检查基线目录）等，均无运行时影响。
+- `tools\build.cmd -Task lintDebug` 当前为 **0 error / 44 warning**：未使用资源（主题/字符串中的预留资源，保留以便后续扩展）、`DiscouragedApi`（`getIdentifier` 动态找 raw 资源，属刻意设计并以 `R.raw.*` 兜底）、`ModifierParameter` 顺序、`MonochromeLauncherIcon`（v33 目录已提供 monochrome 变体，lint 只检查基线目录）等，均无运行时影响。
 - 已为两处刻意行为加注释与 lint 抑制：`TimerSnapshotStore` 的快照写入使用同步 `commit()`（进程随时可能被杀，必须同步落盘，`@SuppressLint("ApplySharedPref")`）；`TimerService.updateNotification` 在通知权限被拒时 `notify()` 只会静默丢弃（`@SuppressLint("MissingPermission")`，外层仍有 try-catch）。
 - 资源目录按 lint 建议将 `mipmap-anydpi-v26` 合并为 `mipmap-anydpi`（minSdk 已为 26；`mipmap-anydpi-v33` 继续提供 Android 13+ 的 monochrome 主题图标）。
-- `gradle.properties` 已移除 `-Dfile.encoding=UTF-8`：项目路径含中文（`VC成果`）时该参数会触发 Gradle 已知缺陷（gradle/gradle#30304），导致测试 worker classpath 乱码、所有单测 `ClassNotFoundException`；移除后 45 个单测稳定通过。**请勿在中文路径下重新加入该参数。**
+- `gradle.properties` 已移除 `-Dfile.encoding=UTF-8`：项目路径含中文（`VC成果`）时该参数会触发 Gradle 已知缺陷（gradle/gradle#30304），导致测试 worker classpath 乱码、所有单测 `ClassNotFoundException`；移除后 47 个单测稳定通过。**请勿在中文路径下重新加入该参数。**
 - 工程路径非 ASCII，`gradle.properties` 中保留 `android.overridePathCheck=true`（AGP 8.7 需显式放行，环境已验证 UTF-8 路径处理正确）。
 
 ## 8. 复现步骤
@@ -114,10 +118,10 @@ tools\build.cmd -Task assembleRelease
 
 # 产物
 # app\build\outputs\apk\release\app-release.apk
-# dist\FocusTomato-v1.0.0.apk（本次交付副本）
+# dist\FocusTomato-v1.1.0.apk（本次交付副本）
 
 # 安装
-adb install -r dist\FocusTomato-v1.0.0.apk
+adb install -r dist\FocusTomato-v1.1.0.apk
 
 # 单测
 tools\build.cmd -Task testDebugUnitTest

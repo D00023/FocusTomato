@@ -5,6 +5,7 @@ package com.focus.tomato.ui.timer
 import android.Manifest
 import android.os.Build
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -72,7 +73,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.focus.tomato.AppContainer
 import com.focus.tomato.R
 import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.Phase
+import com.focus.tomato.domain.model.StatsSummary
 import com.focus.tomato.domain.model.TaskItem
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
@@ -81,7 +84,9 @@ import com.focus.tomato.ui.components.BrandCard
 import com.focus.tomato.ui.components.ConfirmDialog
 import com.focus.tomato.ui.components.FocusIconButton
 import com.focus.tomato.ui.components.FocusScreenBackground
+import com.focus.tomato.ui.components.GoalSettingsDialog
 import com.focus.tomato.ui.components.MiniProgressBar
+import com.focus.tomato.ui.components.NumberStepperDialog
 import com.focus.tomato.ui.components.PrimaryPillButton
 import com.focus.tomato.ui.theme.FocusTheme
 import com.focus.tomato.ui.theme.SheetShape
@@ -101,18 +106,25 @@ fun TimerRoute(
 ) {
     val viewModel: TimerViewModel = viewModel(
         factory = viewModelFactory {
-            TimerViewModel(container.timer, container.taskRepository, container.settingsRepository)
+            TimerViewModel(
+                timer = container.timer,
+                taskRepository = container.taskRepository,
+                settingsRepository = container.settingsRepository,
+                sessionRepository = container.sessionRepository,
+            )
         },
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val pendingTasks by viewModel.pendingTasks.collectAsStateWithLifecycle()
+    val stats by viewModel.stats.collectAsStateWithLifecycle()
 
     KeepScreenOnEffect(enabled = settings.keepScreenOn)
 
     TimerScreen(
         state = state,
         settings = settings,
+        stats = stats,
         pendingTasks = pendingTasks,
         viewModel = viewModel,
         onOpenSettings = onOpenSettings,
@@ -123,12 +135,16 @@ fun TimerRoute(
 private fun TimerScreen(
     state: TimerUiState,
     settings: AppSettings,
+    stats: StatsSummary,
     pendingTasks: List<TaskItem>,
     viewModel: TimerViewModel,
     onOpenSettings: () -> Unit,
 ) {
     var showTaskPicker by rememberSaveable { mutableStateOf(false) }
     var showStopDialog by rememberSaveable { mutableStateOf(false) }
+    var showGoalEditor by rememberSaveable { mutableStateOf(false) }
+    var showFocusDurationEditor by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
 
     FocusScreenBackground {
         Column(
@@ -171,10 +187,19 @@ private fun TimerScreen(
                 onReset = viewModel::resetPhase,
                 onStopRequested = { showStopDialog = true },
             )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
+            FocusDurationQuickRow(
+                minutes = settings.focusMinutes,
+                onClick = { showFocusDurationEditor = true },
+            )
+            Spacer(Modifier.height(12.dp))
             GoalCard(
-                completed = state.completedPomodorosToday,
-                goal = settings.dailyGoalPomodoros,
+                mode = settings.goalMode,
+                completedPomodoros = state.completedPomodorosToday,
+                goalPomodoros = settings.dailyGoalPomodoros,
+                todayFocusMinutes = stats.todayFocusMinutes,
+                goalMinutes = settings.dailyGoalMinutes,
+                onClick = { showGoalEditor = true },
             )
             Spacer(Modifier.height(12.dp))
             ActiveTaskCard(
@@ -207,6 +232,36 @@ private fun TimerScreen(
                 showStopDialog = false
             },
             onDismiss = { showStopDialog = false },
+        )
+    }
+
+    if (showFocusDurationEditor) {
+        NumberStepperDialog(
+            title = stringResource(R.string.ui_focus_duration_title),
+            value = settings.focusMinutes,
+            range = 1..180,
+            step = 5,
+            unit = stringResource(R.string.ui_picker_minutes_unit),
+            presets = listOf(15, 25, 45, 60),
+            onConfirm = { minutes ->
+                showFocusDurationEditor = false
+                viewModel.setFocusMinutes(minutes)
+                Toast.makeText(context, R.string.ui_focus_duration_changed, Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showFocusDurationEditor = false },
+        )
+    }
+
+    if (showGoalEditor) {
+        GoalSettingsDialog(
+            mode = settings.goalMode,
+            pomodoros = settings.dailyGoalPomodoros,
+            minutes = settings.dailyGoalMinutes,
+            onConfirm = { mode, pomodoros, minutes ->
+                showGoalEditor = false
+                viewModel.setGoal(mode, pomodoros, minutes)
+            },
+            onDismiss = { showGoalEditor = false },
         )
     }
 }
@@ -407,13 +462,26 @@ private fun TimerControls(
     }
 }
 
-/** 今日目标卡。 */
+/** 今日目标卡：按「番茄数」或「专注分钟」展示进度，点按卡片可修改目标。 */
 @Composable
-private fun GoalCard(completed: Int, goal: Int) {
-    val safeGoal = goal.coerceAtLeast(1)
-    val progress = (completed.toFloat() / safeGoal.toFloat()).coerceIn(0f, 1f)
-    val reached = completed >= safeGoal
-    BrandCard {
+private fun GoalCard(
+    mode: DailyGoalMode,
+    completedPomodoros: Int,
+    goalPomodoros: Int,
+    todayFocusMinutes: Int,
+    goalMinutes: Int,
+    onClick: () -> Unit,
+) {
+    val isMinutes = mode == DailyGoalMode.FOCUS_MINUTES
+    val completed = if (isMinutes) todayFocusMinutes else completedPomodoros
+    val goal = (if (isMinutes) goalMinutes else goalPomodoros).coerceAtLeast(1)
+    val progress = (completed.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+    val reached = completed >= goal
+    val unitText = stringResource(
+        if (isMinutes) R.string.ui_goal_value_minutes else R.string.ui_goal_value_count,
+        goal,
+    )
+    BrandCard(onClick = onClick) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -431,12 +499,18 @@ private fun GoalCard(completed: Int, goal: Int) {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = " / $safeGoal",
+                    text = " / $unitText",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 3.dp),
                 )
             }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = stringResource(R.string.ui_cd_edit_goal),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
         Spacer(Modifier.height(12.dp))
         MiniProgressBar(progress = progress, height = 8.dp)
@@ -444,12 +518,46 @@ private fun GoalCard(completed: Int, goal: Int) {
         Text(
             text = if (reached) {
                 stringResource(R.string.ui_goal_reached)
+            } else if (isMinutes) {
+                stringResource(R.string.ui_goal_hint_minutes, goal - completed)
             } else {
-                stringResource(R.string.ui_goal_hint, safeGoal - completed)
+                stringResource(R.string.ui_goal_hint, goal - completed)
             },
             style = MaterialTheme.typography.bodySmall,
             color = if (reached) FocusTheme.colors.success else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** 首页快捷行：点按即可修改下一次专注的时长（设置页也保留同一个入口）。 */
+@Composable
+private fun FocusDurationQuickRow(minutes: Int, onClick: () -> Unit) {
+    BrandCard(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.ui_focus_duration_quick, minutes),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(R.string.ui_action_change),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = stringResource(R.string.ui_cd_focus_duration),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

@@ -260,5 +260,19 @@
     <string name="ui_cd_app_logo">番茄专注图标</string>
     <string name="ui_cd_back">返回</string>
     <string name="ui_cd_timer_progress">阶段进度</string>
+    <string name="ui_cd_edit_goal">修改今日目标</string>
+    <string name="ui_cd_focus_duration">修改单次专注时长</string>
+
+    <!-- ============ 首页快捷设置：目标编辑 / 单次时长 ============ -->
+    <string name="ui_goal_dialog_title">每日目标</string>
+    <string name="ui_goal_mode_pomodoro">按番茄数</string>
+    <string name="ui_goal_mode_minutes">按专注时长</string>
+    <string name="ui_goal_value_count">%1$d 个</string>
+    <string name="ui_goal_value_minutes">%1$d 分钟</string>
+    <string name="ui_goal_hint_minutes">再专注 %1$d 分钟达成目标</string>
+    <string name="ui_focus_duration_quick">单次专注：%1$d 分钟</string>
+    <string name="ui_focus_duration_title">单次专注时长</string>
+    <string name="ui_focus_duration_changed">已保存，新时长将在下一阶段生效</string>
+    <string name="ui_settings_daily_goal_minutes_value">%1$d 分钟专注</string>
 
 </resources>

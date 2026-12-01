@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focus.tomato.R
 import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.ThemeMode
 import com.focus.tomato.domain.repository.SessionRepository
 import com.focus.tomato.domain.repository.SettingsRepository
@@ -62,6 +63,11 @@ class SettingsViewModel(
     fun setKeepScreenOn(value: Boolean) = update { it.copy(keepScreenOn = value) }
 
     fun setDailyGoal(value: Int) = update { it.copy(dailyGoalPomodoros = value) }
+
+    /** 每日目标：计量方式与对应目标值一起保存，避免「切到时间目标但分钟数没写」的中间态。 */
+    fun setGoal(mode: DailyGoalMode, pomodoros: Int, minutes: Int) = update {
+        it.copy(goalMode = mode, dailyGoalPomodoros = pomodoros, dailyGoalMinutes = minutes)
+    }
 
     fun setThemeMode(value: ThemeMode) = update { it.copy(themeMode = value) }
 

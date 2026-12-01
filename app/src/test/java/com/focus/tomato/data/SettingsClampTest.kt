@@ -1,6 +1,7 @@
 package com.focus.tomato.data
 
 import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +68,27 @@ class SettingsClampTest {
             soundId = "wood",
         )
         assertEquals(settings, SettingsClamp.apply(settings))
+    }
+
+    @Test
+    fun goalModeIsPreservedAndClampedToKnownValues() {
+        assertEquals(
+            DailyGoalMode.FOCUS_MINUTES,
+            SettingsClamp.apply(AppSettings(goalMode = DailyGoalMode.FOCUS_MINUTES)).goalMode,
+        )
+        assertEquals(
+            DailyGoalMode.POMODORO,
+            SettingsClamp.apply(AppSettings(goalMode = DailyGoalMode.POMODORO)).goalMode,
+        )
+    }
+
+    @Test
+    fun dailyGoalMinutesIsClampedToTimeGoalRange() {
+        assertEquals(15, SettingsClamp.apply(AppSettings(dailyGoalMinutes = 0)).dailyGoalMinutes)
+        assertEquals(15, SettingsClamp.apply(AppSettings(dailyGoalMinutes = -30)).dailyGoalMinutes)
+        assertEquals(600, SettingsClamp.apply(AppSettings(dailyGoalMinutes = 601)).dailyGoalMinutes)
+        assertEquals(600, SettingsClamp.apply(AppSettings(dailyGoalMinutes = 9999)).dailyGoalMinutes)
+        assertEquals(120, SettingsClamp.apply(AppSettings(dailyGoalMinutes = 120)).dailyGoalMinutes)
     }
 
     @Test

@@ -55,10 +55,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.focus.tomato.AppContainer
 import com.focus.tomato.R
 import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.ThemeMode
 import com.focus.tomato.ui.components.BrandCard
 import com.focus.tomato.ui.components.ConfirmDialog
 import com.focus.tomato.ui.components.FocusScreenBackground
+import com.focus.tomato.ui.components.GoalSettingsDialog
 import com.focus.tomato.ui.components.NumberStepperDialog
 import com.focus.tomato.ui.components.ScreenTitle
 import com.focus.tomato.ui.components.SectionHeader
@@ -114,6 +116,7 @@ private fun SettingsScreen(
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
+    var showGoalDialog by rememberSaveable { mutableStateOf(false) }
 
     FocusScreenBackground(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -203,8 +206,19 @@ private fun SettingsScreen(
                     SettingDivider()
                     ValueRow(
                         title = stringResource(R.string.ui_settings_daily_goal),
-                        value = stringResource(R.string.ui_settings_daily_goal_value, settings.dailyGoalPomodoros),
-                        onClick = { picker = PICKER_GOAL },
+                        value = stringResource(
+                            if (settings.goalMode == DailyGoalMode.FOCUS_MINUTES) {
+                                R.string.ui_settings_daily_goal_minutes_value
+                            } else {
+                                R.string.ui_settings_daily_goal_value
+                            },
+                            if (settings.goalMode == DailyGoalMode.FOCUS_MINUTES) {
+                                settings.dailyGoalMinutes
+                            } else {
+                                settings.dailyGoalPomodoros
+                            },
+                        ),
+                        onClick = { showGoalDialog = true },
                     )
                     SettingDivider()
                     ValueRow(
@@ -370,16 +384,16 @@ private fun SettingsScreen(
             onDismiss = { picker = "" },
         )
     }
-    if (picker == PICKER_GOAL) {
-        NumberStepperDialog(
-            title = stringResource(R.string.ui_picker_title_goal),
-            value = settings.dailyGoalPomodoros,
-            range = 1..48,
-            step = 1,
-            unit = stringResource(R.string.ui_picker_cycles_unit),
-            presets = listOf(4, 8, 12, 16),
-            onConfirm = { picker = ""; viewModel.setDailyGoal(it) },
-            onDismiss = { picker = "" },
+    if (showGoalDialog) {
+        GoalSettingsDialog(
+            mode = settings.goalMode,
+            pomodoros = settings.dailyGoalPomodoros,
+            minutes = settings.dailyGoalMinutes,
+            onConfirm = { mode, pomodoros, minutes ->
+                showGoalDialog = false
+                viewModel.setGoal(mode, pomodoros, minutes)
+            },
+            onDismiss = { showGoalDialog = false },
         )
     }
 
@@ -430,7 +444,6 @@ private const val PICKER_FOCUS = "focus"
 private const val PICKER_SHORT_BREAK = "short_break"
 private const val PICKER_LONG_BREAK = "long_break"
 private const val PICKER_CYCLES = "cycles"
-private const val PICKER_GOAL = "goal"
 
 @Composable
 private fun SettingGroup(

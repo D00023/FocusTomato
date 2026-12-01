@@ -76,10 +76,19 @@ data class TimerUiState(
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
+ * 每日目标的计量方式。
+ *
+ * - [POMODORO]：按「完成的番茄个数」计；
+ * - [FOCUS_MINUTES]：按「累计专注分钟数」计（时间目标），番茄数与时长都会照常记录。
+ */
+enum class DailyGoalMode { POMODORO, FOCUS_MINUTES }
+
+/**
  * 用户偏好设置。
  *
  * 所有数值均为「分钟」（内部换算为毫秒），取值范围：
- * focus 1..180，shortBreak 1..60，longBreak 1..90，cycles 1..10，dailyGoal 1..30。
+ * focus 1..180，shortBreak 1..60，longBreak 1..120，cycles 2..12，
+ * dailyGoalPomodoros 1..48，dailyGoalMinutes 15..600。
  */
 data class AppSettings(
     val focusMinutes: Int = 25,
@@ -94,6 +103,10 @@ data class AppSettings(
     val vibrationEnabled: Boolean = true,
     val keepScreenOn: Boolean = false,
     val dailyGoalPomodoros: Int = 8,
+    /** 每日目标的计量方式：番茄个数（默认）或专注分钟数。 */
+    val goalMode: DailyGoalMode = DailyGoalMode.POMODORO,
+    /** 时间目标：每日累计专注分钟数，仅在 [goalMode] = [DailyGoalMode.FOCUS_MINUTES] 时生效。 */
+    val dailyGoalMinutes: Int = 120,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Android 12+ 动态取色（Material You）。 */
     val dynamicColor: Boolean = false,
