@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.math.abs
 
 /**
  * 计时器总控（单例，由 [com.focus.tomato.AppContainer] 持有）。
@@ -34,8 +35,9 @@ import kotlinx.coroutines.sync.withLock
  * 分层职责：
  * - [TimerEngine]：纯 Kotlin 状态机，负责所有计时/周期推进逻辑，可 JVM 单测；
  * - 本类：Android 侧编排 —— 收集设置与统计、驱动 tick、持久化/恢复快照、
- *   落库计时会话、提示音/振动、拉起前台服务；
- * - [TimerService]：前台服务 + 通知 + 锁屏期间的唤醒锁。
+ *   落库计时会话、提示音/振动、拉起前台服务、调度阶段结束兜底闹钟；
+ * - [TimerService]：前台服务 + 通知 + 锁屏期间的唤醒锁；
+ * - [PhaseAlarmScheduler]/[PhaseAlarmReceiver]：进程被系统冻结/回收时的结束提醒兜底。
  *
  * 线程模型：所有对 [TimerEngine] 的访问都在 [scope]（主线程）上串行化；
  * 数据库操作通过带 `suspend` 的仓库在 IO 上执行，绝不阻塞计时。
@@ -83,6 +85,9 @@ class TimerManager(
 
     @Volatile
     private var lastSnapshotMono = 0L
+
+    /** 已向 AlarmManager 注册的阶段结束时刻（墙钟）；0 表示当前没有闹钟。 */
+    private var scheduledAlarmAt = 0L
 
     init {
         scope.launch { initialize() }
@@ -157,7 +162,28 @@ class TimerManager(
     }
 
     private fun publish() {
-        _state.value = engine.state
+        val state = engine.state
+        _state.value = state
+        syncPhaseAlarm(state)
+    }
+
+    /**
+     * 阶段结束兜底闹钟：RUNNING 时按「当前墙钟 + 剩余时间」注册系统闹钟，
+     * 暂停 / 空闲 / 阶段完成时取消。RUNNING 期间每次 publish 都会调用，但只有结束时刻
+     * 变化超过容差（如暂停后恢复、设置变更、恢复快照）才会真正重排，避免频繁注册。
+     */
+    private fun syncPhaseAlarm(state: TimerUiState) {
+        if (state.status == TimerStatus.RUNNING && state.remainingMs > 0L) {
+            val triggerAt = System.currentTimeMillis() + state.remainingMs
+            if (abs(triggerAt - scheduledAlarmAt) > ALARM_RESCHEDULE_TOLERANCE_MS) {
+                if (PhaseAlarmScheduler.schedule(appContext, triggerAt, state.phase, state.activeTaskTitle)) {
+                    scheduledAlarmAt = triggerAt
+                }
+            }
+        } else if (scheduledAlarmAt != 0L) {
+            PhaseAlarmScheduler.cancel(appContext)
+            scheduledAlarmAt = 0L
+        }
     }
 
     // ------------------------------------------------------------ 初始化与恢复
@@ -294,11 +320,12 @@ class TimerManager(
 
     /**
      * 处理一次阶段结束：
-     * 1. 插入 [FocusSession]（自然完成 completed=true，跳过 completed=false，时长取实际已进行时间）；
-     * 2. 专注完成且绑定了任务时，任务已完成番茄数 +1；
-     * 3. 自然完成时播放提示音/振动（尊重设置）；
-     * 4. 刷新今日完成番茄数；
-     * 5. 清除待补录标记并落快照。
+     * 1. 取消阶段结束兜底闹钟，并记录「已处理」（供闹钟接收器去重）；
+     * 2. 插入 [FocusSession]（自然完成 completed=true，跳过 completed=false，时长取实际已进行时间）；
+     * 3. 专注完成且绑定了任务时，任务已完成番茄数 +1；
+     * 4. 自然完成时播放提示音/振动（尊重设置；若系统闹钟已提醒过则不重复响铃）；
+     * 5. 刷新今日完成番茄数；
+     * 6. 清除待补录标记并落快照，再为可能自动开始的下一阶段重新调度闹钟。
      *
      * @param dedupe 恢复/补录路径传 true：先查最近会话是否已存在（崩溃发生在写库前后之间）。
      */
@@ -311,14 +338,25 @@ class TimerManager(
             return
         }
         recordMutex.withLock {
+            // 无论走正常路径还是补录路径，都先取消兜底闹钟并记录已处理，避免重复提醒。
+            scheduledAlarmAt = 0L
+            PhaseAlarmScheduler.cancel(appContext)
+            PhaseAlarmScheduler.markCompletionHandled(appContext)
+
             if (dedupe && isAlreadyRecorded(completion, startedAt)) {
                 Log.i(TAG, "会话已存在，跳过补录: ${completion.sessionKey}")
                 pendingCompletion = null
                 persistSnapshot(blocking = true, pending = null)
+                syncPhaseAlarm(engine.state)
                 return
             }
-            // 提示音要立刻响：先于数据库操作。
-            if (completion.completed) {
+            // 提示音要立刻响：先于数据库操作。补录很久以前的完成事件不响铃；
+            // 系统兜底闹钟已发过提醒时也不重复响铃。
+            val completionAgeMs = System.currentTimeMillis() - completion.endedAtWallMs
+            if (completion.completed &&
+                completionAgeMs <= FRESH_COMPLETION_WINDOW_MS &&
+                !PhaseAlarmScheduler.wasReminderDeliveredRecently(appContext)
+            ) {
                 playCompletionFeedback(completion.phase)
             }
             runCatching {
@@ -347,6 +385,8 @@ class TimerManager(
             refreshTodayPomodoros()
             pendingCompletion = null
             persistSnapshot(blocking = true, pending = null)
+            // 完成后引擎可能已自动开始下一阶段（autoStartBreaks / autoStartFocus），补排下一阶段闹钟。
+            syncPhaseAlarm(engine.state)
         }
     }
 
@@ -436,5 +476,11 @@ class TimerManager(
 
         /** RUNNING 时快照周期：进程被杀最多丢 5 秒。 */
         const val PERIODIC_SNAPSHOT_INTERVAL_MS = 5_000L
+
+        /** 兜底闹钟重排容差：结束时刻变化超过该值才重新注册（避免每 200ms 重排）。 */
+        const val ALARM_RESCHEDULE_TOLERANCE_MS = 1_500L
+
+        /** 只有「刚结束」的完成事件才在应用内响铃；补录久远历史不打扰用户。 */
+        const val FRESH_COMPLETION_WINDOW_MS = 2 * 60_000L
     }
 }

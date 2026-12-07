@@ -19,10 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -46,8 +50,10 @@ import com.focus.tomato.ui.components.ScreenTitle
 import com.focus.tomato.ui.components.SectionHeader
 import com.focus.tomato.ui.components.StatBlock
 import com.focus.tomato.ui.theme.FocusTheme
+import com.focus.tomato.ui.util.formatDateLabel
 import com.focus.tomato.ui.util.formatTimeLabel
 import com.focus.tomato.ui.util.viewModelFactory
+import java.time.LocalDate
 
 /** 统计页入口。 */
 @Composable
@@ -60,11 +66,16 @@ fun StatsRoute(
     )
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
+    val detail by viewModel.detail.collectAsStateWithLifecycle()
 
     StatsScreen(
         stats = stats,
         recentSessions = recentSessions,
+        detail = detail,
         onStartFocus = onStartFocus,
+        onDayClick = viewModel::showDay,
+        onHourClick = viewModel::showHour,
+        onDismissDetail = viewModel::dismissDetail,
     )
 }
 
@@ -72,7 +83,11 @@ fun StatsRoute(
 private fun StatsScreen(
     stats: StatsSummary,
     recentSessions: List<FocusSession>,
+    detail: StatsDetail?,
     onStartFocus: () -> Unit,
+    onDayClick: (LocalDate) -> Unit,
+    onHourClick: (Int) -> Unit,
+    onDismissDetail: () -> Unit,
 ) {
     val colors = FocusTheme.colors
     val hasData = stats.totalPomodoros > 0 ||
@@ -151,7 +166,13 @@ private fun StatsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(16.dp))
-                        WeekBarChart(days = stats.last7Days)
+                        WeekBarChart(days = stats.last7Days, onDayClick = onDayClick)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.ui_stats_week_tap_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -177,12 +198,18 @@ private fun StatsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(16.dp))
-                        MonthHeatmap(days = stats.last30Days)
+                        MonthHeatmap(days = stats.last30Days, onDayClick = onDayClick)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.ui_stats_heat_tap_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
                 item(key = "hour-chart") {
-                    HourDistributionCard(stats = stats)
+                    HourDistributionCard(stats = stats, onHourClick = onHourClick)
                 }
 
                 if (recentSessions.isNotEmpty()) {
@@ -203,6 +230,11 @@ private fun StatsScreen(
                 }
             }
         }
+    }
+
+    val currentDetail = detail
+    if (currentDetail != null) {
+        StatsDetailSheet(detail = currentDetail, onDismiss = onDismissDetail)
     }
 }
 
@@ -272,7 +304,7 @@ private fun TodayOverviewCard(stats: StatsSummary) {
 }
 
 @Composable
-private fun HourDistributionCard(stats: StatsSummary) {
+private fun HourDistributionCard(stats: StatsSummary, onHourClick: (Int) -> Unit) {
     val peak = stats.hourlyFocusMinutes.filter { it.focusMinutes > 0 }.maxByOrNull { it.focusMinutes }
     BrandCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -300,9 +332,15 @@ private fun HourDistributionCard(stats: StatsSummary) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
-        HourDistributionChart(hours = stats.hourlyFocusMinutes)
+        HourDistributionChart(hours = stats.hourlyFocusMinutes, onHourClick = onHourClick)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.ui_stats_hour_tap_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (stats.totalPomodoros > 0) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = stringResource(
                     R.string.ui_stats_total_pomodoros,
@@ -393,4 +431,158 @@ private fun RecentSessionRow(session: FocusSession) {
             )
         }
     }
+}
+
+/**
+ * 统计明细弹层：点击柱状图 / 热力图 / 小时分布后展示该时间段的全部会话。
+ * 显示具体日期、每条会话的起止时间、时长、任务与完成状态。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StatsDetailSheet(detail: StatsDetail, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 22.dp, end = 22.dp, bottom = 28.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ui_stats_detail_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = detailTitle(detail),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(
+                    R.string.ui_stats_detail_summary,
+                    detail.focusMinutes,
+                    detail.pomodoros,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            if (detail.sessions.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.ui_stats_detail_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                detail.sessions.forEach { session ->
+                    DetailSessionRow(session = session)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.ui_stats_detail_close))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun detailTitle(detail: StatsDetail): String = when (val window = detail.window) {
+    is StatsDetailWindow.Day -> "${formatDateLabel(window.date)} · ${weekdayLabel(window.date)}"
+    is StatsDetailWindow.Hour -> stringResource(
+        R.string.ui_stats_detail_hour_title,
+        window.hour,
+        window.hour + 1,
+    )
+}
+
+@Composable
+private fun DetailSessionRow(session: FocusSession) {
+    val colors = FocusTheme.colors
+    val isFocus = session.phase == Phase.FOCUS
+    val sessionEnd = session.endedAt.takeIf { it > session.startedAt } ?: session.startedAt
+    val minutes = ((sessionEnd - session.startedAt) / 60_000L).toInt().coerceAtLeast(1)
+    BrandCard(contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (isFocus) colors.successContainer else colors.tintSurface),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isFocus) Icons.Rounded.Timer else Icons.Rounded.LocalCafe,
+                    contentDescription = null,
+                    tint = if (isFocus) colors.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = session.taskTitle?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.ui_stats_no_task),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = stringResource(
+                        R.string.ui_stats_detail_session_meta,
+                        formatTimeLabel(session.startedAt),
+                        formatTimeLabel(sessionEnd),
+                        minutes,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            PillBadge(
+                text = stringResource(
+                    when {
+                        !isFocus -> R.string.ui_stats_detail_break
+                        session.completed -> R.string.ui_stats_session_completed
+                        else -> R.string.ui_stats_session_interrupted
+                    },
+                ),
+                containerColor = if (isFocus && session.completed) {
+                    colors.successContainer
+                } else {
+                    colors.tintSurface
+                },
+                contentColor = if (isFocus && session.completed) {
+                    colors.success
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun weekdayLabel(date: LocalDate): String {
+    val res = when (date.dayOfWeek.value) {
+        1 -> R.string.ui_weekday_short_1
+        2 -> R.string.ui_weekday_short_2
+        3 -> R.string.ui_weekday_short_3
+        4 -> R.string.ui_weekday_short_4
+        5 -> R.string.ui_weekday_short_5
+        6 -> R.string.ui_weekday_short_6
+        else -> R.string.ui_weekday_short_7
+    }
+    return stringResource(res)
 }

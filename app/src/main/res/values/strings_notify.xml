@@ -31,4 +31,14 @@
     <string name="notif_action_skip">跳过</string>
     <string name="notif_action_stop">停止</string>
 
+    <!-- ============ 阶段结束兜底提醒（AlarmManager 唤醒，进程被冻结/回收也能提醒） ============ -->
+    <string name="notif_channel_completion_name">阶段结束提醒</string>
+    <string name="notif_channel_completion_description">专注或休息结束时发出提醒，确保应用在后台长时间未打开也能准时收到。</string>
+    <string name="notif_completion_focus_title">专注结束</string>
+    <string name="notif_completion_focus_text">这一轮专注已完成，休息一下吧。</string>
+    <string name="notif_completion_focus_text_task">任务「%1$s」专注完成，休息一下吧。</string>
+    <string name="notif_completion_break_title">休息结束</string>
+    <string name="notif_completion_break_text">休息结束，可以开始下一个番茄了。</string>
+    <string name="notif_completion_break_text_task">休息结束，准备好继续「%1$s」了吗？</string>
+
 </resources>

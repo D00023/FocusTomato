@@ -2,6 +2,8 @@ package com.focus.tomato.ui.stats
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -31,14 +34,17 @@ import com.focus.tomato.R
 import com.focus.tomato.domain.model.DayStat
 import com.focus.tomato.domain.model.HourStat
 import com.focus.tomato.ui.theme.FocusTheme
+import java.time.LocalDate
 
 /**
  * 近 7 天柱状图：Canvas 画柱体（渐变 + 轨道），星期标签用 Compose 排版。
+ * 点击某一根柱子会回调对应日期的 [onDayClick]（用于查看当天明细）。
  */
 @Composable
 fun WeekBarChart(
     days: List<DayStat>,
     modifier: Modifier = Modifier,
+    onDayClick: (LocalDate) -> Unit = {},
 ) {
     val colors = FocusTheme.colors
     val data = remember(days) { days.takeLast(7) }
@@ -51,7 +57,16 @@ fun WeekBarChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(132.dp),
+                .height(132.dp)
+                .pointerInput(data) {
+                    detectTapGestures { offset ->
+                        if (data.isNotEmpty()) {
+                            val slot = size.width / data.size.toFloat()
+                            val index = (offset.x / slot).toInt().coerceIn(0, data.lastIndex)
+                            onDayClick(data[index].date)
+                        }
+                    }
+                },
         ) {
             if (data.isEmpty()) return@Canvas
             val slot = size.width / data.size
@@ -106,11 +121,13 @@ fun WeekBarChart(
 
 /**
  * 近 30 天热力矩阵：10 列 × 3 行方格，颜色按当天专注分钟相对最大值分 4 档。
+ * 点击某一格会回调对应日期（用于查看当天明细）。
  */
 @Composable
 fun MonthHeatmap(
     days: List<DayStat>,
     modifier: Modifier = Modifier,
+    onDayClick: (LocalDate) -> Unit = {},
 ) {
     val colors = FocusTheme.colors
     val data = remember(days) { days.takeLast(30) }
@@ -132,7 +149,8 @@ fun MonthHeatmap(
                             .weight(1f)
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(cellColor),
+                            .background(cellColor)
+                            .clickable { onDayClick(day.date) },
                     )
                 }
                 repeat(10 - row.size) {
@@ -178,11 +196,15 @@ fun MonthHeatmap(
     }
 }
 
-/** 24 小时专注分布：24 根细柱，每 6 小时一个刻度标签。 */
+/**
+ * 24 小时专注分布：24 根细柱，每 6 小时一个刻度标签。
+ * 点击某一根柱子会回调对应小时（用于查看该小时明细）。
+ */
 @Composable
 fun HourDistributionChart(
     hours: List<HourStat>,
     modifier: Modifier = Modifier,
+    onHourClick: (Int) -> Unit = {},
 ) {
     val colors = FocusTheme.colors
     val data = remember(hours) {
@@ -200,7 +222,14 @@ fun HourDistributionChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp),
+                .height(84.dp)
+                .pointerInput(data) {
+                    detectTapGestures { offset ->
+                        val slot = size.width / 24f
+                        val hour = (offset.x / slot).toInt().coerceIn(0, 23)
+                        onHourClick(hour)
+                    }
+                },
         ) {
             val slot = size.width / 24f
             val barWidth = slot * 0.56f

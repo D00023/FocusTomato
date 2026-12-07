@@ -71,6 +71,22 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
         }
     }
 
+    override suspend fun sessionsBetween(
+        startInclusive: Long,
+        endExclusive: Long,
+    ): List<FocusSession> = withContext(Dispatchers.IO) {
+        database.readableDatabase.rawQuery(
+            "SELECT ${DbSchema.SESSION_COLUMNS} FROM ${DbSchema.TABLE_SESSIONS} " +
+                "WHERE ${DbSchema.COL_STARTED_AT} >= ? AND ${DbSchema.COL_STARTED_AT} < ? " +
+                "ORDER BY ${DbSchema.COL_STARTED_AT} ASC",
+            arrayOf(startInclusive.toString(), endExclusive.toString()),
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toFocusSession())
+            }
+        }
+    }
+
     override suspend fun clearAll() {
         withContext(Dispatchers.IO) {
             val db = database.writableDatabase

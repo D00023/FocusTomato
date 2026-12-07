@@ -275,4 +275,16 @@
     <string name="ui_focus_duration_changed">已保存，新时长将在下一阶段生效</string>
     <string name="ui_settings_daily_goal_minutes_value">%1$d 分钟专注</string>
 
+    <!-- ============ 统计明细（点击图表查看具体日期 / 小时） ============ -->
+    <string name="ui_stats_week_tap_hint">点击柱子查看当天明细</string>
+    <string name="ui_stats_heat_tap_hint">点击方块查看当天明细</string>
+    <string name="ui_stats_hour_tap_hint">点击柱子查看该小时明细</string>
+    <string name="ui_stats_detail_title">专注明细</string>
+    <string name="ui_stats_detail_hour_title">今天 %1$d:00–%2$d:00</string>
+    <string name="ui_stats_detail_summary">专注 %1$d 分钟 · 完成 %2$d 个番茄</string>
+    <string name="ui_stats_detail_session_meta">%1$s – %2$s · %3$d 分钟</string>
+    <string name="ui_stats_detail_empty">这段时间没有专注记录</string>
+    <string name="ui_stats_detail_break">休息</string>
+    <string name="ui_stats_detail_close">关闭</string>
+
 </resources>

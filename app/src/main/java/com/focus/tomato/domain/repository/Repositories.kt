@@ -62,5 +62,11 @@ interface SessionRepository {
     /** 今天自然完成的番茄数。 */
     suspend fun todayPomodoroCount(): Int
 
+    /**
+     * 查询 [startInclusive, endExclusive) 内开始的全部会话（含休息记录），按开始时间升序。
+     * 供统计页「点击某天 / 某小时查看明细」使用。
+     */
+    suspend fun sessionsBetween(startInclusive: Long, endExclusive: Long): List<FocusSession>
+
     suspend fun clearAll()
 }
