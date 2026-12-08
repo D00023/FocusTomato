@@ -42,6 +42,14 @@ class TaskRepositoryImpl(private val database: FocusDatabase) : TaskRepository {
         scope.launch { refreshQuietly() }
     }
 
+    /**
+     * 外部整体替换数据库后（如导入备份）刷新内存快照，让界面立即读到新数据。
+     * 正常业务写入无需调用：add/update/delete 内部已经 publish。
+     */
+    suspend fun reload() {
+        refreshQuietly()
+    }
+
     override suspend fun add(title: String, estimatedPomodoros: Int, note: String): Long =
         withContext(Dispatchers.IO) {
             val db = database.writableDatabase

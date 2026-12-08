@@ -232,6 +232,17 @@
     <string name="ui_settings_clear_confirm">清空</string>
     <string name="ui_settings_cleared">统计数据已清空</string>
     <string name="ui_settings_clear_failed">清空失败，请稍后重试</string>
+    <string name="ui_settings_export_data">导出数据</string>
+    <string name="ui_settings_export_data_desc">把任务、专注记录与设置保存为 JSON 备份文件</string>
+    <string name="ui_settings_export_success">数据已导出</string>
+    <string name="ui_settings_export_failed">导出失败，请稍后重试</string>
+    <string name="ui_settings_import_data">导入数据</string>
+    <string name="ui_settings_import_data_desc">从备份文件恢复（会覆盖本机现有数据）</string>
+    <string name="ui_settings_import_success">数据已导入</string>
+    <string name="ui_settings_import_failed">导入失败：文件无效或不是本应用的备份</string>
+    <string name="ui_settings_import_title">导入并覆盖数据？</string>
+    <string name="ui_settings_import_message">导入后本机现有的任务、专注记录与设置将被备份文件覆盖，此操作无法撤销。建议先导出当前数据。</string>
+    <string name="ui_settings_import_confirm">导入</string>
     <string name="ui_settings_saved_failed">设置保存失败，请重试</string>
     <string name="ui_settings_about">关于番茄专注</string>
     <string name="ui_settings_about_desc">版本 %1$s · 数据仅存本机</string>

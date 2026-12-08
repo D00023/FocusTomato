@@ -1,24 +1,31 @@
 package com.focus.tomato.ui.settings
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.focus.tomato.R
+import com.focus.tomato.data.BackupManager
 import com.focus.tomato.domain.model.AppSettings
 import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.ThemeMode
 import com.focus.tomato.domain.repository.SessionRepository
 import com.focus.tomato.domain.repository.SettingsRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 设置页状态：全部修改即时写入 SettingsRepository，失败只提示不崩溃。 */
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val sessionRepository: SessionRepository,
+    private val backupManager: BackupManager,
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings
@@ -79,5 +86,53 @@ class SettingsViewModel(
                 .onSuccess { _messageRes.value = R.string.ui_settings_cleared }
                 .onFailure { _messageRes.value = R.string.ui_settings_clear_failed }
         }
+    }
+
+    /**
+     * 导出全部数据到用户通过系统文件选择器指定的 [uri]。
+     * 文件写入在 IO 线程完成；失败只提示，不影响应用内数据。
+     */
+    fun exportTo(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val json = backupManager.exportJson()
+                withContext(Dispatchers.IO) {
+                    val output = resolver.openOutputStream(uri, "wt")
+                        ?: error("无法打开导出文件")
+                    output.use { stream -> stream.write(json.toByteArray(Charsets.UTF_8)) }
+                }
+            }.onSuccess {
+                _messageRes.value = R.string.ui_settings_export_success
+            }.onFailure { error ->
+                Log.e(TAG, "导出数据失败", error)
+                _messageRes.value = R.string.ui_settings_export_failed
+            }
+        }
+    }
+
+    /**
+     * 从用户选择的 [uri] 导入备份。导入会整体覆盖本机数据（调用方需先二次确认）。
+     * 失败时数据库保持原样（[BackupManager] 内部使用事务）。
+     */
+    fun importFrom(resolver: ContentResolver, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val raw = withContext(Dispatchers.IO) {
+                    val input = resolver.openInputStream(uri) ?: error("无法打开备份文件")
+                    input.use { stream -> stream.bufferedReader(Charsets.UTF_8).readText() }
+                }
+                backupManager.importJson(raw)
+            }.onSuccess { summary ->
+                Log.i(TAG, "导入完成：tasks=${summary.tasks} sessions=${summary.sessions} skipped=${summary.skipped}")
+                _messageRes.value = R.string.ui_settings_import_success
+            }.onFailure { error ->
+                Log.e(TAG, "导入数据失败", error)
+                _messageRes.value = R.string.ui_settings_import_failed
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "SettingsViewModel"
     }
 }

@@ -51,6 +51,15 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
         }
     }
 
+    /**
+     * 外部整体替换数据库后（如导入备份）同时刷新「最近记录」与「统计」两个快照。
+     * 正常业务写入无需调用：insert/clearAll 内部已经 publish。
+     */
+    suspend fun reloadAll() {
+        refreshRecentQuietly()
+        refreshStatsQuietly()
+    }
+
     override suspend fun insert(session: FocusSession): Long = withContext(Dispatchers.IO) {
         val db = database.writableDatabase
         val id = insertSession(db, session)

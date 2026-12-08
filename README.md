@@ -5,7 +5,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | 应用名称 | 番茄专注（FocusTomato） |
-| 版本 | 1.2.2（versionCode 5） |
+| 版本 | 1.2.3（versionCode 6） |
 | 包名 | `com.focus.tomato` |
 | 支持系统 | Android 8.0 及以上（minSdk 26 / targetSdk 35 / compileSdk 35） |
 | 数据存储 | 全部保存在本机，无网络权限、无需登录 |
@@ -73,7 +73,7 @@
 - 计时：专注时长、短休息时长、长休息时长、长休息周期。
 - 提醒：提示音开关、4 种内置提示音（清脆铃声 / 柔和钟声 / 木质敲击 / 电子提示）与逐项试听、振动开关。
 - 通用：屏幕常亮、每日目标（按番茄数 1–48，或按专注时长 15–600 分钟，与首页目标卡共用同一对话框）、主题模式（跟随系统 / 浅色 / 深色）、动态取色（Android 12+）。
-- 数据：清空统计数据（删除全部专注记录，任务与设置保留）。
+- 数据：导出数据 / 导入数据（JSON 备份文件，用于换机、重装与版本回退，导入会覆盖本机现有数据）、清空统计数据（删除全部专注记录，任务与设置保留）。
 - 关于：应用图标与版本号、隐私说明。
 
 ### 通知与后台
@@ -89,6 +89,7 @@
 - 任务、专注会话记录：SQLite（`SQLiteOpenHelper`，无 Room / KSP）。
 - 设置项：DataStore Preferences。
 - 计时快照：SharedPreferences（仅用于崩溃/进程回收后恢复，不参与备份）。
+- 备份文件：设置 → 数据 → 导出数据，把任务、专注记录与设置写成 JSON（`schemaVersion` 1）；导入时整体覆盖本机数据并保留原始 id，任务与历史记录关联不丢失。
 
 ---
 
@@ -329,6 +330,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | 1.2.0 | 3 | 阶段结束兜底提醒（系统闹钟 + 高优先级通知，进程被回收也能提醒）；统计页支持点击查看某天/某小时的专注明细 |
 | 1.2.1 | 4 | 修复统计明细弹层在横屏下无法上下滚动到底部；跨天暂停后完成的专注记录改为按真实专注时长显示（明细中展示完整跨天起止时间） |
 | 1.2.2 | 5 | 修复「应用在后台但进程仍存活时，阶段结束没有任何系统提醒」的问题：后台完成会发出独立的「阶段结束」高优先级通知；新增「精确闹钟」权限引导（首页横幅 + 设置项），提升兜底提醒准时性 |
+| 1.2.3 | 6 | 新增「导出数据 / 导入数据」：设置 → 数据可把任务、专注记录与设置导出为 JSON 备份文件，在重装、换机或回退版本后一键恢复；导入会覆盖本机数据并保留原始记录与任务关联 |
 
 ---
 
@@ -346,7 +348,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
   ```
 ---
 
-## 12. 验证与交付（v1.2.2）
+## 12. 验证与交付（v1.2.3）
 
 本版本已完成构建、单元测试与 Android 运行时（模拟器）验收：
 
@@ -354,15 +356,15 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | --- | --- |
 | 源码编译 `compileDebugKotlin` | 通过，0 error |
 | JVM 单元测试 `testDebugUnitTest` | **47 / 47 通过**（计时状态机 22、统计 16、设置范围 9） |
-| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,055,839 字节（R8 + 资源压缩），SHA-256 `2BFF25808E0DBFD31E3B597278116E93E7A578A20C0B4BE31F629DA544B40BA9` |
-| Debug 构建 `assembleDebug` | 通过，`app-debug.apk` 18,275,549 字节 |
+| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,077,079 字节（R8 + 资源压缩），SHA-256 `7C5DCF578E29B8445911784167D2967D26DEBAB8D95A7C26A6ADDA09F871678B` |
+| Debug 构建 `assembleDebug` | 通过，`app-debug.apk` 18,315,789 字节 |
 | 签名校验 `apksigner verify` | 通过（APK Signature Scheme v2） |
 | Lint 检查 | 0 error / 46 warning（未使用资源与刻意设计的反射/同步写盘提示） |
-| 运行时验收（Android 15 / API 35 模拟器） | v1.0.0 基线 **19 / 19**、v1.1.0 首页快捷设置 **6 / 6** 回归通过；v1.2.0 新增验证通过：统计明细（近 7 天柱 / 近 30 天热力图 / 24 小时柱点击弹层，含日期、专注分钟、番茄数与逐条记录；空时段显示无记录）、兜底提醒（阶段运行中注册系统闹钟、完成/停止后取消、接收器发送高优先级 `timer_complete` 通知、提前触发保护与去重）；v1.2.1 修复验收：横屏下统计明细弹层可上下滚动到底部（关闭按钮可达）、跨天暂停后完成的专注记录按真实专注时长显示（明细展示完整跨天起止时间）；v1.2.2 修复验收：应用在后台（进程存活）时阶段自然完成会发出独立高优先级「阶段结束」通知（渠道 `timer_complete`、id 2001、importance 4），前台完成仍只有应用内提醒；连续阶段按结束时刻去重、各自都能提醒；「精确闹钟」引导横幅与设置页入口可用，授权后自动重新调度闹钟；全程无崩溃/ANR |
+| 运行时验收（Android 15 / API 35 模拟器） | v1.0.0 基线 **19 / 19**、v1.1.0 首页快捷设置 **6 / 6** 回归通过；v1.2.0 新增验证通过：统计明细（近 7 天柱 / 近 30 天热力图 / 24 小时柱点击弹层，含日期、专注分钟、番茄数与逐条记录；空时段显示无记录）、兜底提醒（阶段运行中注册系统闹钟、完成/停止后取消、接收器发送高优先级 `timer_complete` 通知、提前触发保护与去重）；v1.2.1 修复验收：横屏下统计明细弹层可上下滚动到底部（关闭按钮可达）、跨天暂停后完成的专注记录按真实专注时长显示（明细展示完整跨天起止时间）；v1.2.2 修复验收：应用在后台（进程存活）时阶段自然完成会发出独立高优先级「阶段结束」通知（渠道 `timer_complete`、id 2001、importance 4），前台完成仍只有应用内提醒；连续阶段按结束时刻去重、各自都能提醒；「精确闹钟」引导横幅与设置页入口可用，授权后自动重新调度闹钟；v1.2.3 新增验证：设置页「数据」组的导出/导入入口可用，导出的 JSON 含设置、任务与全部专注记录（示例 4,779 字节 / 17 条记录）；卸载重装（模拟换机与版本回退）后导入同一文件可恢复设置、今日目标（5/8）、统计页（5 番茄 / 29 分钟 / 连续 2 天 / 累计 83 分钟 / 近 7 天 9 个番茄）与任务列表；损坏 JSON 与其他应用的备份会让导入安全失败并保留原数据；全程无崩溃/ANR |
 | 兼容性验收（Android 8.0 / API 26 模拟器） | 沿用 v1.0.0 验收结论 **5 / 5 项通过**：安装、冷启动渲染、前台服务通知、统计页时间格式化、无崩溃 |
 
-**可直接安装的产物**：`dist/FocusTomato-v1.2.2.apk`（release 构建）。
+**可直接安装的产物**：`dist/FocusTomato-v1.2.3.apk`（release 构建）。
 
-详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)；基线截图位于 `docs/qa/`，v1.1.0 首页快捷设置截图位于 `docs/home-quick-settings/`，v1.2.0 统计明细与兜底提醒截图位于 `docs/qa/`（`stats_v120_*.png`、`alarm_fallback_notification.png`），v1.2.1 修复对比截图位于 `docs/qa/`（`stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`）；v1.2.2 后台结束提醒证据截图位于 `docs/qa/`（`v122_bg_notification.png`、`v122_break_notification.png`）。
+详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)；基线截图位于 `docs/qa/`，v1.1.0 首页快捷设置截图位于 `docs/home-quick-settings/`，v1.2.0 统计明细与兜底提醒截图位于 `docs/qa/`（`stats_v120_*.png`、`alarm_fallback_notification.png`），v1.2.1 修复对比截图位于 `docs/qa/`（`stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`）；v1.2.2 后台结束提醒证据截图位于 `docs/qa/`（`v122_bg_notification.png`、`v122_break_notification.png`）；v1.2.3 数据备份与迁移截图位于 `docs/qa/`（`v123_settings_data.png`、`v123_import_confirm.png`、`v123_restored_stats.png`）。
 
 > **签名说明**：当前构建环境的密钥生成被安全策略禁止，因此 `dist/` 中的 APK 使用 Android **debug 证书**签名（可正常安装调试，**不可上架应用商店**）。正式发布时，在工程根目录放置 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`）后重新执行 `tools\build.cmd -Task assembleRelease` 即可自动使用正式签名，无需修改代码。

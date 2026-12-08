@@ -2,7 +2,10 @@
 
 package com.focus.tomato.ui.settings
 
+import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,6 +86,9 @@ import com.focus.tomato.ui.util.appVersionName
 import com.focus.tomato.ui.util.canScheduleExactAlarms
 import com.focus.tomato.ui.util.openExactAlarmSettings
 import com.focus.tomato.ui.util.viewModelFactory
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsRoute(container: AppContainer) {
@@ -88,6 +97,7 @@ fun SettingsRoute(container: AppContainer) {
             SettingsViewModel(
                 settingsRepository = container.settingsRepository,
                 sessionRepository = container.sessionRepository,
+                backupManager = container.backupManager,
             )
         },
     )
@@ -120,11 +130,26 @@ private fun SettingsScreen(
     versionName: String,
     snackbarHostState: SnackbarHostState,
 ) {
+    val context = LocalContext.current
     var picker by rememberSaveable { mutableStateOf("") }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showSoundSheet by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+
+    // 导出：系统文件选择器（CreateDocument）先让用户选保存位置，回调里再写入 JSON。
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.exportTo(context.contentResolver, uri)
+    }
+    // 导入：先选文件，再弹出覆盖确认，确认后才真正写库。
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) pendingImportUri = uri
+    }
 
     FocusScreenBackground(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -256,6 +281,28 @@ private fun SettingsScreen(
             item {
                 SettingGroup(title = stringResource(R.string.ui_settings_group_data)) {
                     val colors = FocusTheme.colors
+                    DataActionRow(
+                        icon = Icons.Rounded.FileDownload,
+                        title = stringResource(R.string.ui_settings_export_data),
+                        description = stringResource(R.string.ui_settings_export_data_desc),
+                        onClick = { exportLauncher.launch(defaultBackupFileName()) },
+                    )
+                    SettingDivider()
+                    DataActionRow(
+                        icon = Icons.Rounded.FileUpload,
+                        title = stringResource(R.string.ui_settings_import_data),
+                        description = stringResource(R.string.ui_settings_import_data_desc),
+                        onClick = {
+                            importLauncher.launch(
+                                arrayOf(
+                                    "application/json",
+                                    "text/plain",
+                                    "application/octet-stream",
+                                ),
+                            )
+                        },
+                    )
+                    SettingDivider()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -424,6 +471,20 @@ private fun SettingsScreen(
         )
     }
 
+    if (pendingImportUri != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.ui_settings_import_title),
+            message = stringResource(R.string.ui_settings_import_message),
+            confirmText = stringResource(R.string.ui_settings_import_confirm),
+            onConfirm = {
+                val uri = pendingImportUri
+                pendingImportUri = null
+                if (uri != null) viewModel.importFrom(context.contentResolver, uri)
+            },
+            onDismiss = { pendingImportUri = null },
+        )
+    }
+
     if (showClearConfirm) {
         ConfirmDialog(
             title = stringResource(R.string.ui_settings_clear_title),
@@ -478,6 +539,57 @@ private fun SettingDivider() {
         thickness = 1.dp,
         color = FocusTheme.colors.cardBorder,
     )
+}
+
+/** 「数据」分组里的操作行（导出/导入）：图标 + 标题 + 说明 + 右箭头。 */
+@Composable
+private fun DataActionRow(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** 导出文件默认名：focus-tomato-backup-20261208-2130.json（用户可在文件选择器里改名）。 */
+private fun defaultBackupFileName(): String {
+    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+    return "focus-tomato-backup-$stamp.json"
 }
 
 /**

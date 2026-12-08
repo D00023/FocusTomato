@@ -1,18 +1,31 @@
-番茄专注 FocusTomato v1.2.2
+番茄专注 FocusTomato v1.2.3
 ===========================
 
 包名        : com.focus.tomato
-版本        : versionName 1.2.2 / versionCode 5
+版本        : versionName 1.2.3 / versionCode 6
 系统要求    : Android 8.0 (API 26) 及以上
-文件        : FocusTomato-v1.2.2.apk（上一版：FocusTomato-v1.2.1.apk）
-大小        : 2055839 字节
-SHA-256     : 2BFF25808E0DBFD31E3B597278116E93E7A578A20C0B4BE31F629DA544B40BA9
+文件        : FocusTomato-v1.2.3.apk（历史版本：v1.2.0 / v1.2.1 / v1.2.2）
+大小        : 2077079 字节
+SHA-256     : 7C5DCF578E29B8445911784167D2967D26DEBAB8D95A7C26A6ADDA09F871678B
 签名        : Android Debug 证书（可安装调试，不可上架；正式发布请配置 keystore.properties 后重打包）
 
 安装
 ----
-adb install -r FocusTomato-v1.2.2.apk
+adb install -r FocusTomato-v1.2.3.apk
 或在手机上直接打开 APK 安装（需允许安装未知来源应用）。
+
+v1.2.3 更新内容（新功能）
+-------------------------
+- 新增「导出数据」：设置 → 数据 → 导出数据，把全部任务、专注记录与设置
+  保存为 JSON 备份文件（默认保存到系统「下载」目录，文件名
+  focus-tomato-backup-YYYYMMDD-HHmm.json），无需存储权限。
+- 新增「导入数据」：设置 → 数据 → 导入数据，选择备份文件并确认后恢复；
+  导入会整体覆盖本机任务、记录与设置，并保留记录与任务的关联。
+- 适用场景：换手机、重装应用、以及升级后发现有问题需要回退版本之前。
+- 安全校验：损坏文件、其他应用的备份或不兼容格式会提示「导入失败」，
+  不会改动本机现有数据，也不会导致崩溃。
+- 建议：升级/回退前先导出一份备份到电脑或云盘；v1.2.2 及更早版本没有
+  导入入口，回退后需重新升级到 v1.2.3+ 才能导入恢复。
 
 v1.2.2 更新内容（问题修复）
 ---------------------------
@@ -49,5 +62,5 @@ v1.2.0 功能回顾
 
 验收
 ----
-JVM 单元测试 47/47 通过；Lint 0 error / 46 warning；API 35 模拟器 30/30 场景、
+JVM 单元测试 47/47 通过；Lint 0 error / 46 warning；API 35 模拟器 34/34 场景、
 API 26 兼容性 5/5。详见 docs/QA_REPORT.md 与 docs/用户手册.md。
