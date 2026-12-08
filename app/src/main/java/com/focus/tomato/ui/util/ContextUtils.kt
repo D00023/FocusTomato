@@ -77,6 +77,7 @@ fun Context.appVersionName(): String = runCatching {
 
 private val datePattern = DateTimeFormatter.ofPattern("M月d日")
 private val timePattern = DateTimeFormatter.ofPattern("HH:mm")
+private val dateTimePattern = DateTimeFormatter.ofPattern("M月d日 HH:mm")
 
 /** 当天日期：11月10日。 */
 fun formatDateLabel(date: LocalDate = LocalDate.now()): String =
@@ -93,3 +94,9 @@ fun formatTimeLabel(timestamp: Long): String = runCatching {
 fun timestampToLocalDate(timestamp: Long): LocalDate = runCatching {
     java.time.Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
 }.getOrDefault(LocalDate.now())
+
+/** 时间戳 → 本地「11月10日 20:00」（跨天会话展示起止时间时带上日期）。 */
+fun formatDateTimeLabel(timestamp: Long): String = runCatching {
+    java.time.Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        .format(dateTimePattern)
+}.getOrDefault("")

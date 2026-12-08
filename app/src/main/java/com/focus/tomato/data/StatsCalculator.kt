@@ -25,6 +25,7 @@ data class DayWindow(
  * 1. 只有 `phase == FOCUS` 且 `completed == true` 的会话参与统计；休息阶段、用户跳过/中止的会话一律忽略。
  * 2. 番茄数 = 符合条件的会话条数；专注分钟数 = 符合条件的会话 `durationMs` 求和后整除以 60_000（向下取整分钟）。
  * 3. 日期归属：用会话 `startedAt` 换算到 [compute] 传入的时区得到 [LocalDate]；"今天" = `now` 在该时区的日期。
+ *    跨天暂停、次日继续做完的番茄仍归属开始的当天（界面会显示跨天起止时间与真实专注时长）。
  * 4. `last7Days` / `last30Days`：含今天在内、按日期升序，最后一项是今天；没有记录的日期补 0。
  * 5. `weekFocusMinutes` / `weekPomodoros` = `last7Days` 求和。
  * 6. `currentStreakDays`：从今天往前连续有番茄的天数；今天还没有番茄时从昨天起算

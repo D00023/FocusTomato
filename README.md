@@ -5,7 +5,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | 应用名称 | 番茄专注（FocusTomato） |
-| 版本 | 1.2.0（versionCode 3） |
+| 版本 | 1.2.1（versionCode 4） |
 | 包名 | `com.focus.tomato` |
 | 支持系统 | Android 8.0 及以上（minSdk 26 / targetSdk 35 / compileSdk 35） |
 | 数据存储 | 全部保存在本机，无网络权限、无需登录 |
@@ -327,6 +327,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | 1.0.0 | 1 | 首个正式版本：计时器、任务、统计、设置、通知与后台计时、4 种内置提示音、自适应应用图标与启动页 |
 | 1.1.0 | 2 | 首页快捷设置：首页直接修改单次专注时长与每日目标，支持「按番茄数 / 按专注时长」两种目标 |
 | 1.2.0 | 3 | 阶段结束兜底提醒（系统闹钟 + 高优先级通知，进程被回收也能提醒）；统计页支持点击查看某天/某小时的专注明细 |
+| 1.2.1 | 4 | 修复统计明细弹层在横屏下无法上下滚动到底部；跨天暂停后完成的专注记录改为按真实专注时长显示（明细中展示完整跨天起止时间） |
 
 ---
 
@@ -344,7 +345,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
   ```
 ---
 
-## 12. 验证与交付（v1.2.0）
+## 12. 验证与交付（v1.2.1）
 
 本版本已完成构建、单元测试与 Android 运行时（模拟器）验收：
 
@@ -352,15 +353,15 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | --- | --- |
 | 源码编译 `compileDebugKotlin` | 通过，0 error |
 | JVM 单元测试 `testDebugUnitTest` | **47 / 47 通过**（计时状态机 22、统计 16、设置范围 9） |
-| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,053,231 字节（R8 + 资源压缩），SHA-256 `60DFF946F2DA14129BC0F52CE9C374E9AD931D7BE9627E64596995838DF51B29` |
+| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,053,231 字节（R8 + 资源压缩），SHA-256 `1FD9F50E694DC01026FA538553B6B11ADC3DE98EA9317BF339817B769157F6FE` |
 | Debug 构建 `assembleDebug` | 通过，`app-debug.apk` 18,275,549 字节 |
 | 签名校验 `apksigner verify` | 通过（APK Signature Scheme v2） |
 | Lint 检查 | 0 error / 46 warning（未使用资源与刻意设计的反射/同步写盘提示） |
-| 运行时验收（Android 15 / API 35 模拟器） | v1.0.0 基线 **19 / 19**、v1.1.0 首页快捷设置 **6 / 6** 回归通过；v1.2.0 新增验证通过：统计明细（近 7 天柱 / 近 30 天热力图 / 24 小时柱点击弹层，含日期、专注分钟、番茄数与逐条记录；空时段显示无记录）、兜底提醒（阶段运行中注册系统闹钟、完成/停止后取消、接收器发送高优先级 `timer_complete` 通知、提前触发保护与去重）、全程无崩溃/ANR |
+| 运行时验收（Android 15 / API 35 模拟器） | v1.0.0 基线 **19 / 19**、v1.1.0 首页快捷设置 **6 / 6** 回归通过；v1.2.0 新增验证通过：统计明细（近 7 天柱 / 近 30 天热力图 / 24 小时柱点击弹层，含日期、专注分钟、番茄数与逐条记录；空时段显示无记录）、兜底提醒（阶段运行中注册系统闹钟、完成/停止后取消、接收器发送高优先级 `timer_complete` 通知、提前触发保护与去重）；v1.2.1 修复验收：横屏下统计明细弹层可上下滚动到底部（关闭按钮可达）、跨天暂停后完成的专注记录按真实专注时长显示（明细展示完整跨天起止时间）；全程无崩溃/ANR |
 | 兼容性验收（Android 8.0 / API 26 模拟器） | 沿用 v1.0.0 验收结论 **5 / 5 项通过**：安装、冷启动渲染、前台服务通知、统计页时间格式化、无崩溃 |
 
-**可直接安装的产物**：`dist/FocusTomato-v1.2.0.apk`（release 构建）。
+**可直接安装的产物**：`dist/FocusTomato-v1.2.1.apk`（release 构建）。
 
-详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)；基线截图位于 `docs/qa/`，v1.1.0 首页快捷设置截图位于 `docs/home-quick-settings/`，v1.2.0 统计明细与兜底提醒截图位于 `docs/qa/`（`stats_v120_*.png`、`alarm_fallback_notification.png`）。
+详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)；基线截图位于 `docs/qa/`，v1.1.0 首页快捷设置截图位于 `docs/home-quick-settings/`，v1.2.0 统计明细与兜底提醒截图位于 `docs/qa/`（`stats_v120_*.png`、`alarm_fallback_notification.png`），v1.2.1 修复对比截图位于 `docs/qa/`（`stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`）。
 
 > **签名说明**：当前构建环境的密钥生成被安全策略禁止，因此 `dist/` 中的 APK 使用 Android **debug 证书**签名（可正常安装调试，**不可上架应用商店**）。正式发布时，在工程根目录放置 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`）后重新执行 `tools\build.cmd -Task assembleRelease` 即可自动使用正式签名，无需修改代码。

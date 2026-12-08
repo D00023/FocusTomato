@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Timer
@@ -51,7 +53,9 @@ import com.focus.tomato.ui.components.SectionHeader
 import com.focus.tomato.ui.components.StatBlock
 import com.focus.tomato.ui.theme.FocusTheme
 import com.focus.tomato.ui.util.formatDateLabel
+import com.focus.tomato.ui.util.formatDateTimeLabel
 import com.focus.tomato.ui.util.formatTimeLabel
+import com.focus.tomato.ui.util.timestampToLocalDate
 import com.focus.tomato.ui.util.viewModelFactory
 import java.time.LocalDate
 
@@ -356,8 +360,14 @@ private fun HourDistributionCard(stats: StatsSummary, onHourClick: (Int) -> Unit
 @Composable
 private fun RecentSessionRow(session: FocusSession) {
     val colors = FocusTheme.colors
-    val sessionEnd = session.endedAt.takeIf { it > session.startedAt } ?: session.startedAt
-    val minutes = ((sessionEnd - session.startedAt) / 60_000L).toInt().coerceAtLeast(1)
+    // 时长用 durationMs（真实专注时长）；跨天暂停过的会话用 wall 差会把暂停时间也算进去。
+    val minutes = (session.durationMs / 60_000L).toInt().coerceAtLeast(1)
+    val crossesDay = timestampToLocalDate(session.startedAt) != timestampToLocalDate(session.endedAt)
+    val startLabel = if (crossesDay) {
+        formatDateTimeLabel(session.startedAt)
+    } else {
+        formatTimeLabel(session.startedAt)
+    }
     BrandCard(contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -402,7 +412,7 @@ private fun RecentSessionRow(session: FocusSession) {
                 Text(
                     text = stringResource(
                         R.string.ui_stats_session_meta,
-                        formatTimeLabel(session.startedAt),
+                        startLabel,
                         minutes,
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -449,6 +459,8 @@ private fun StatsDetailSheet(detail: StatsDetail, onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // 横屏时弹层可用高度很小，记录一多就看不到底部；必须让内容整体可滚动。
+                .verticalScroll(rememberScrollState())
                 .padding(start = 22.dp, end = 22.dp, bottom = 28.dp),
         ) {
             Text(
@@ -510,7 +522,15 @@ private fun DetailSessionRow(session: FocusSession) {
     val colors = FocusTheme.colors
     val isFocus = session.phase == Phase.FOCUS
     val sessionEnd = session.endedAt.takeIf { it > session.startedAt } ?: session.startedAt
-    val minutes = ((sessionEnd - session.startedAt) / 60_000L).toInt().coerceAtLeast(1)
+    // 时长用 durationMs（真实专注时长）；跨天暂停过的会话用 wall 差会把暂停时间也算进去。
+    val minutes = (session.durationMs / 60_000L).toInt().coerceAtLeast(1)
+    val crossesDay = timestampToLocalDate(session.startedAt) != timestampToLocalDate(session.endedAt)
+    val startLabel = if (crossesDay) {
+        formatDateTimeLabel(session.startedAt)
+    } else {
+        formatTimeLabel(session.startedAt)
+    }
+    val endLabel = if (crossesDay) formatDateTimeLabel(sessionEnd) else formatTimeLabel(sessionEnd)
     BrandCard(contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -541,8 +561,8 @@ private fun DetailSessionRow(session: FocusSession) {
                 Text(
                     text = stringResource(
                         R.string.ui_stats_detail_session_meta,
-                        formatTimeLabel(session.startedAt),
-                        formatTimeLabel(sessionEnd),
+                        startLabel,
+                        endLabel,
                         minutes,
                     ),
                     style = MaterialTheme.typography.bodySmall,
