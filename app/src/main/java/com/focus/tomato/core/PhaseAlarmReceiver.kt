@@ -1,20 +1,9 @@
 package com.focus.tomato.core
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.RingtoneManager
-import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
-import com.focus.tomato.MainActivity
-import com.focus.tomato.R
 import com.focus.tomato.domain.model.Phase
 
 /**
@@ -23,11 +12,13 @@ import com.focus.tomato.domain.model.Phase
  * 只做一件事：在系统级频道上发一条高优先级「阶段结束」通知。即使应用进程此前被冻结/回收，
  * 这里也能被闹钟单独拉起，因此不再依赖 tick 循环是否在跑。
  *
- * 去重：
- * - 若 [TimerManager] 刚处理过完成事件（[PhaseAlarmScheduler.wasCompletionHandledRecently]），跳过；
- * - 若本提醒已经发过（[PhaseAlarmScheduler.wasReminderDeliveredRecently]），跳过。
+ * 去重（见 [PhaseAlarmScheduler]）：
+ * - 闹钟已被取消（暂停/停止/已完成）时跳过；
+ * - 系统提前 3 秒以上送达时跳过；
+ * - [TimerManager] 刚处理过完成事件时跳过（应用内已处理）；
+ * - 已为「同一个结束时刻」发过提醒时跳过（不会吞掉下一次短休息/长休息的结束提醒）。
  */
-class PhaseAlarmReceiver : android.content.BroadcastReceiver() {
+class PhaseAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != PhaseAlarmScheduler.ACTION_PHASE_ALARM) return
@@ -48,98 +39,28 @@ class PhaseAlarmReceiver : android.content.BroadcastReceiver() {
             Log.i(TAG, "应用已处理阶段完成，跳过兜底提醒")
             return
         }
-        if (PhaseAlarmScheduler.wasReminderDeliveredRecently(appContext)) {
-            Log.i(TAG, "兜底提醒已发送过，跳过重复提醒")
+        if (PhaseAlarmScheduler.wasReminderDeliveredFor(appContext, triggerAt)) {
+            Log.i(TAG, "本次阶段结束的提醒已发送过，跳过重复提醒：triggerAt=$triggerAt")
+            return
+        }
+        // 应用在前台时由 TimerManager 走应用内提醒（声音/振动），不再额外发系统通知；
+        // 精确闹钟可能与进程内 tick 同时到达，若这里抢先发通知会让前台用户无端收到系统通知。
+        val app = appContext as? com.focus.tomato.TomatoApp
+        if (app?.isAppInForeground == true) {
+            Log.i(TAG, "应用在前台，跳过兜底提醒，由进程内完成流程提醒")
             return
         }
         val taskTitle = PhaseAlarmScheduler.readScheduledTaskTitle(appContext)
-        runCatching { postReminder(appContext, phase, taskTitle) }
-            .onSuccess { PhaseAlarmScheduler.markReminderDelivered(appContext) }
-            .onFailure { Log.e(TAG, "发送阶段结束兜底提醒失败", it) }
-    }
-
-    private fun postReminder(context: Context, phase: Phase, taskTitle: String?) {
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (notificationManager == null) {
-            Log.w(TAG, "系统通知服务不可用，无法发送兜底提醒")
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            Log.w(TAG, "通知权限缺失，无法发送兜底提醒")
-            return
-        }
-        ensureChannel(context, notificationManager)
-        val isFocus = phase == Phase.FOCUS
-        val title = context.getString(
-            if (isFocus) R.string.notif_completion_focus_title else R.string.notif_completion_break_title,
-        )
-        val text = if (taskTitle != null) {
-            context.getString(
-                if (isFocus) {
-                    R.string.notif_completion_focus_text_task
-                } else {
-                    R.string.notif_completion_break_text_task
-                },
-                taskTitle,
-            )
+        val posted = PhaseCompletionNotifier.post(appContext, phase, taskTitle)
+        if (posted) {
+            PhaseAlarmScheduler.markReminderDelivered(appContext, triggerAt)
         } else {
-            context.getString(
-                if (isFocus) R.string.notif_completion_focus_text else R.string.notif_completion_break_text,
-            )
+            Log.w(TAG, "阶段结束兜底提醒未能发出（通知权限/系统服务不可用）")
         }
-        val contentIntent = PendingIntent.getActivity(
-            context,
-            CONTENT_REQUEST_CODE,
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID_COMPLETION)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setContentIntent(contentIntent)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .build()
-        notificationManager.notify(NOTIFICATION_ID_COMPLETION, notification)
-        Log.i(TAG, "阶段结束兜底提醒已发送：phase=$phase task=$taskTitle")
-    }
-
-    private fun ensureChannel(context: Context, notificationManager: NotificationManager) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val existing = notificationManager.getNotificationChannel(CHANNEL_ID_COMPLETION)
-        if (existing != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID_COMPLETION,
-            context.getString(R.string.notif_channel_completion_name),
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = context.getString(R.string.notif_channel_completion_description)
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0L, 350L, 200L, 350L)
-            setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
-        }
-        notificationManager.createNotificationChannel(channel)
     }
 
     private companion object {
         const val TAG = "PhaseAlarmReceiver"
-        const val CHANNEL_ID_COMPLETION = "timer_complete"
-        const val NOTIFICATION_ID_COMPLETION = 2001
-        const val CONTENT_REQUEST_CODE = 4101
 
         /** 允许的提前触发容差：早于预定结束时间 3 秒以上视为异常提前送达。 */
         const val EARLY_TRIGGER_TOLERANCE_MS = 3_000L

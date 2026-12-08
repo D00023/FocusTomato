@@ -100,3 +100,37 @@ fun formatDateTimeLabel(timestamp: Long): String = runCatching {
     java.time.Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
         .format(dateTimePattern)
 }.getOrDefault("")
+
+/**
+ * 当前是否被系统允许使用精确闹钟（Android 12+ 需用户授权）：
+ * 未授权时阶段结束的兜底闹钟会退化为不精确闹钟，Doze / 省电模式下可能延迟。
+ * Android 12 以下默认允许。
+ */
+fun Context.canScheduleExactAlarms(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+    val alarmManager = getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+        ?: return false
+    return runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
+}
+
+/** 打开本应用「精确闹钟」授权页（Android 12+；不支持时回退到应用详情页）。 */
+fun Context.openExactAlarmSettings() {
+    val intents = buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(
+                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                    .setData(Uri.fromParts("package", packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+        add(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.fromParts("package", packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+    for (intent in intents) {
+        val opened = runCatching { startActivity(intent) }.isSuccess
+        if (opened) return
+    }
+}

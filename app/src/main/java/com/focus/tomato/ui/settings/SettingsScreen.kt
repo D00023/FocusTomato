@@ -39,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.focus.tomato.AppContainer
@@ -73,6 +77,8 @@ import com.focus.tomato.ui.components.soundLabelRes
 import com.focus.tomato.ui.theme.FocusTheme
 import com.focus.tomato.ui.theme.SheetShape
 import com.focus.tomato.ui.util.appVersionName
+import com.focus.tomato.ui.util.canScheduleExactAlarms
+import com.focus.tomato.ui.util.openExactAlarmSettings
 import com.focus.tomato.ui.util.viewModelFactory
 
 @Composable
@@ -195,6 +201,8 @@ private fun SettingsScreen(
                         checked = settings.vibrationEnabled,
                         onCheckedChange = viewModel::setVibrationEnabled,
                     )
+                    SettingDivider()
+                    ExactAlarmRow()
                 }
             }
             item {
@@ -469,6 +477,39 @@ private fun SettingDivider() {
     HorizontalDivider(
         thickness = 1.dp,
         color = FocusTheme.colors.cardBorder,
+    )
+}
+
+/**
+ * 「精确提醒」入口：Android 12+ 需用户手动授权精确闹钟，
+ * 未授权时后台结束提醒可能被系统推迟；点击直达系统授权页。
+ */
+@Composable
+private fun ExactAlarmRow() {
+    val context = LocalContext.current
+    var canScheduleExact by remember { mutableStateOf(context.canScheduleExactAlarms()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canScheduleExact = context.canScheduleExactAlarms()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    ValueRow(
+        title = stringResource(R.string.ui_settings_exact_alarm_title),
+        value = stringResource(
+            if (canScheduleExact) {
+                R.string.ui_settings_exact_alarm_on
+            } else {
+                R.string.ui_settings_exact_alarm_off
+            },
+        ),
+        onClick = { context.openExactAlarmSettings() },
     )
 }
 

@@ -100,6 +100,14 @@
     <string name="ui_notif_open_settings">去设置</string>
     <string name="ui_notif_denied">未获得通知权限，可在系统设置中开启</string>
 
+    <!-- ============ 精确闹钟（Android 12+ 后台结束提醒准点） ============ -->
+    <string name="ui_exact_alarm_title">开启精确提醒</string>
+    <string name="ui_exact_alarm_message">系统限制了后台精确闹钟，结束提醒可能延迟；开启后可准点提醒</string>
+    <string name="ui_exact_alarm_enable">去开启</string>
+    <string name="ui_settings_exact_alarm_title">精确提醒</string>
+    <string name="ui_settings_exact_alarm_on">已开启</string>
+    <string name="ui_settings_exact_alarm_off">去开启</string>
+
     <!-- ============ 任务页 ============ -->
     <string name="ui_tasks_title">任务</string>
     <string name="ui_tasks_subtitle_empty">列出今天要紧的事</string>

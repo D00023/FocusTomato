@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.LinkOff
@@ -90,9 +91,11 @@ import com.focus.tomato.ui.components.NumberStepperDialog
 import com.focus.tomato.ui.components.PrimaryPillButton
 import com.focus.tomato.ui.theme.FocusTheme
 import com.focus.tomato.ui.theme.SheetShape
+import com.focus.tomato.ui.util.canScheduleExactAlarms
 import com.focus.tomato.ui.util.findActivity
 import com.focus.tomato.ui.util.formatDateLabel
 import com.focus.tomato.ui.util.hasNotificationPermission
+import com.focus.tomato.ui.util.openExactAlarmSettings
 import com.focus.tomato.ui.util.openNotificationSettings
 import com.focus.tomato.ui.util.viewModelFactory
 import java.time.LocalDate
@@ -157,6 +160,8 @@ private fun TimerScreen(
             TimerHeader(onOpenSettings = onOpenSettings)
             Spacer(Modifier.height(14.dp))
             NotificationPermissionBanner()
+            Spacer(Modifier.height(10.dp))
+            ExactAlarmReminderBanner()
             Spacer(Modifier.height(10.dp))
 
             val (phaseStart, phaseEnd) = phaseGradientColors(state.phase)
@@ -371,6 +376,72 @@ private fun NotificationPermissionBanner() {
                     text = stringResource(
                         if (canRequest) R.string.ui_notif_enable else R.string.ui_notif_open_settings,
                     ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Android 12+ 精确闹钟未授权时展示。
+ * 未授权时阶段结束的兜底闹钟会退化为不精确闹钟，后台结束提醒可能被系统延迟。
+ */
+@Composable
+private fun ExactAlarmReminderBanner() {
+    val context = LocalContext.current
+    var canScheduleExact by remember { mutableStateOf(context.canScheduleExactAlarms()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                canScheduleExact = context.canScheduleExactAlarms()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // 没有通知权限时，上方的通知横幅更重要；等通知授权后再提示精确闹钟。
+    if (canScheduleExact || !context.hasNotificationPermission()) return
+
+    BrandCard(contentPadding = PaddingValues(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Alarm,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.ui_exact_alarm_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.ui_exact_alarm_message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            TextButton(onClick = { context.openExactAlarmSettings() }) {
+                Text(
+                    text = stringResource(R.string.ui_exact_alarm_enable),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )

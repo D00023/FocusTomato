@@ -1,7 +1,7 @@
-# QA 验收报告 — 番茄专注 v1.2.1
+# QA 验收报告 — 番茄专注 v1.2.2
 
-> 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据；v1.1.0（首页快捷设置）于 2026-12-01 补充验收；v1.2.0（阶段结束兜底提醒、统计明细）于 2026-12-07 补充验收；v1.2.1（横屏统计明细滚动、跨天专注时长显示修复）于 2026-12-08 补充验收。
-> 所有截图位于 `docs/qa/` 与 `docs/home-quick-settings/`；v1.2.0 新增截图见 `docs/qa/stats_v120_*.png`、`docs/qa/stats_day_detail_sheet.png`、`docs/qa/stats_heatmap_detail_sheet.png`、`docs/qa/stats_hour_detail_sheet.png`、`docs/qa/alarm_fallback_notification.png`；v1.2.1 修复对比见 `docs/qa/stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`；APK 位于 `dist/`。
+> 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据；v1.1.0（首页快捷设置）于 2026-12-01 补充验收；v1.2.0（阶段结束兜底提醒、统计明细）于 2026-12-07 补充验收；v1.2.1（横屏统计明细滚动、跨天专注时长显示修复）于 2026-12-08 补充验收；v1.2.2（后台阶段结束提醒、精确闹钟引导）于 2026-12-08 补充验收。
+> 所有截图位于 `docs/qa/` 与 `docs/home-quick-settings/`；v1.2.0 新增截图见 `docs/qa/stats_v120_*.png`、`docs/qa/stats_day_detail_sheet.png`、`docs/qa/stats_heatmap_detail_sheet.png`、`docs/qa/stats_hour_detail_sheet.png`、`docs/qa/alarm_fallback_notification.png`；v1.2.1 修复对比见 `docs/qa/stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`；v1.2.2 后台结束提醒证据见 `docs/qa/v122_bg_notification.png`、`docs/qa/v122_break_notification.png`；APK 位于 `dist/`。
 
 ## 1. 验收环境
 
@@ -13,7 +13,7 @@
 | Android SDK | compileSdk 35，build-tools 35.0.0，platform-tools 37.0.1 |
 | 运行设备 | Android Emulator（Pixel 6 规格，1080×2400，Android 15 / API 35，x86_64，google_apis） |
 | 兼容性设备 | Android Emulator（1080×2400，Android 8.0 / API 26，x86_64，google_apis，3 键导航） |
-| 安装包 | `dist/FocusTomato-v1.2.1.apk`（release，R8 混淆压缩，2,053,231 字节；SHA-256 `1FD9F50E694DC01026FA538553B6B11ADC3DE98EA9317BF339817B769157F6FE`） |
+| 安装包 | `dist/FocusTomato-v1.2.2.apk`（release，R8 混淆压缩，2,055,839 字节；SHA-256 `2BFF25808E0DBFD31E3B597278116E93E7A578A20C0B4BE31F629DA544B40BA9`） |
 | 签名 | APK Signature Scheme v2 校验通过；**使用 Android Debug 证书**（环境安全策略禁止生成发布密钥，详见第 6 节） |
 
 ## 2. 构建与自动化测试门禁
@@ -26,7 +26,7 @@
 | Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,053,231 B（R8 + resource shrink） |
 | Lint | `tools\build.cmd -Task lintDebug` | BUILD SUCCESSFUL，**0 error / 46 warning**（未使用资源、getIdentifier 反射提示、Modifier 顺序、MissingPermission 抑制等，均无运行时影响） |
 | APK 签名校验 | `apksigner verify --print-certs` | Verifies；v2 scheme: true |
-| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 4 / versionName 1.2.1，minSdk 26，targetSdk 35，label「番茄专注」 |
+| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 5 / versionName 1.2.2，minSdk 26，targetSdk 35，label「番茄专注」 |
 
 依赖注入/架构检查（静态）：`AppContainer` 为唯一依赖入口，UI 仅通过 `container.*` 访问 data 与 Timer，未直接引用 `TimerEngine`；无 INTERNET 权限；数据全部存储在本机（SQLite + DataStore），无账号、无遥测。
 
@@ -61,8 +61,11 @@
 | 25 | 统计明细：24 小时分布 | 点 14 时柱、再点 13 时柱 | 14 时弹层「今天 14:00–15:00 / 专注 1 分钟 · 完成 1 个番茄 / 记录 14:16–14:17」；13 时弹层显示「专注 0 分钟 · 完成 0 个番茄」与空时段文案「这段时间没有专注记录」 | `stats_hour_detail_sheet.png` |
 | 26 | 阶段结束兜底提醒（v1.2.0） | 计时运行中检查 AlarmManager；正常完成后检查通知与闹钟清理；root 下显式广播验证接收器 | `dumpsys alarm` 中存在 `RTC_WAKEUP` 闹钟、tag `*walarm*:com.focus.tomato.action.PHASE_ALARM`；完成后闹钟取消、无残留提醒；显式广播验证接收器发出独立高优先级通知（channel `timer_complete`、importance 4、category alarm、id 2001）；提前触发（>3 秒）时日志「阶段闹钟提前触发，跳过兜底提醒」并跳过 | `alarm_fallback_notification.png` |
 | 27 | 统计明细横屏滚动 / 跨天时长显示（v1.2.1） | 注入「前一天 20:00 开始、次日 09:00 完成」的 25 分钟专注记录；打开近 7 天柱状图明细，旋转到横屏并上下滑动 | 修复前：横屏明细只显示前 3 条、底部「关闭」按钮在屏幕外且无法滚动；修复后：明细内容可上下滑动到底部，「关闭」按钮可见可点；跨天记录在「最近专注」显示「12月7日 20:00 · 25 分钟」、明细显示「12月7日 20:00 – 12月8日 09:00 · 25 分钟」，时长取真实专注时长而非墙钟跨度；release 包复测通过，无崩溃 | `stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png` |
+| 28 | 后台阶段结束提醒（v1.2.2） | 设 1 分钟专注并开始 → 按 HOME 切后台 → 熄屏 → 等待 72 秒 → 唤醒查看通知栏；全程不复用前台页面 | 通知栏出现独立的「阶段结束」高优先级通知（渠道 `timer_complete`、id 2001、importance 4、CATEGORY_ALARM、AUTO_CANCEL），同时常驻通知切换为自动开始的短休息；`logcat` 输出 `PhaseCompletion: 阶段结束提醒已发送：phase=FOCUS task=null alert=true`；前台完成时只有应用内提醒、不额外弹系统通知 | `v122_bg_notification.png` |
+| 29 | 精确闹钟权限引导（v1.2.2） | 在系统未授权「精确闹钟」时打开应用（`appops get com.focus.tomato SCHEDULE_EXACT_ALARM` 为 default）；再执行 `appops set com.focus.tomato SCHEDULE_EXACT_ALARM allow` 授权 | 未授权时番茄钟页显示「开启精确提醒」横幅、设置页「提醒」组显示「精确闹钟」行；授权后横幅消失、`logcat` 输出 `ExactAlarmPermission: 精确闹钟权限状态变化：granted=true`，当前阶段闹钟被重新调度（`dumpsys alarm` 显示新的 `RTC_WAKEUP` 条目） | v1.2.2 真机验证（屏幕录制/日志） |
+| 30 | 前台/后台提醒不重复（v1.2.2） | ① 应用前台跑完 1 分钟专注（全程保持界面可见）；② 应用切后台并熄屏，等待短休息在后台结束 | ① 前台完成时只有应用内提醒，通知栏没有新的 `timer_complete` 通知（id 2001 不出现），`logcat` 输出 `PhaseAlarmReceiver: 应用在前台，跳过兜底提醒，由进程内完成流程提醒`；② 后台短休息结束仍会发出独立通知（同一渠道、id 2001，内容为「休息结束」），证明按结束时刻去重不会吞掉下一阶段提醒 | `v122_foreground_no_notification.png`、`v122_break_notification.png` |
 
-结果：**API 35 上 27 / 27 场景通过**（v1.0.0 基线 19 项 + v1.1.0 首页快捷设置 3 项 + v1.2.0 统计明细 3 项与兜底提醒 1 项 + v1.2.1 横屏明细滚动与跨天时长 1 项），另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
+结果：**API 35 上 30 / 30 场景通过**（v1.0.0 基线 19 项 + v1.1.0 首页快捷设置 3 项 + v1.2.0 统计明细 3 项与兜底提醒 1 项 + v1.2.1 横屏明细滚动与跨天时长 1 项 + v1.2.2 后台提醒 2 项与精确闹钟引导 1 项），另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
 
 ### 3.1 API 26（Android 8.0）兼容性冒烟
 
@@ -86,6 +89,9 @@
 - 统计明细（v1.2.0）：近 7 天柱状图、近 30 天热力图、24 小时分布三类图表均可点击，弹出底部明细面板，展示该日/该时段的专注分钟、番茄数以及逐条专注记录（起止时间、时长、关联任务、完成状态）；无记录时给出明确空时段文案。
 - 统计明细横屏适配与跨天时长（v1.2.1）：明细底部弹层面板内容整体可滚动，横屏等窄高度场景下也能滑到底部并点击「关闭」（设置页提示音选择弹层同步加了滚动容器）；「最近专注」与明细中的时长统一取真实专注时长 `durationMs`（不含中途暂停），跨天完成时起始/结束时间显示为「M月d日 HH:mm」完整格式。
 - 阶段结束兜底提醒（v1.2.0）：计时运行中由 `AlarmManager` 登记到点闹钟（精确闹钟不可用时回退非精确），即使应用进程被系统回收或冻结，也会通过独立的高优先级通知渠道 `timer_complete` 发出阶段结束提醒；进程内正常完成时取消闹钟并对「完成处理」与「兜底提醒」分别做已发生标记去重；接收器还会跳过已取消或提前超过 3 秒触发的残留广播。
+- 后台阶段结束通知（v1.2.2）：进程存活但界面在后台时，阶段自然完成也会通过同一高优先级渠道发出独立通知（id 2001），前台完成则只播放应用内提醒；应用内提醒与系统通知按「阶段结束时刻」对每个阶段分别去重，专注结束后的短休息结束仍会再次提醒。
+- 前台提醒保护（v1.2.2）：精确闹钟可能与进程内 tick 同时到达，`PhaseAlarmReceiver` 检测到应用在前台时会跳过系统通知，由进程内流程播放应用内提醒，避免前台用户同时收到通知与应用内声音。
+- 精确闹钟引导（v1.2.2）：`SCHEDULE_EXACT_ALARM` 未授权时，番茄钟页显示「开启精确提醒」横幅、设置页「提醒」组显示「精确闹钟」行，点击可跳转系统授权页；授权后 App 通过权限变更广播与 `MainActivity.onResume` 自动重新调度当前阶段闹钟，并在日志中记录授权状态。
 - 后台：specialUse 前台服务 + 低优先级常驻通知 + 通知内 暂停/继续/跳过/停止 + PARTIAL_WAKE_LOCK + 快照恢复；划掉最近任务/进程被杀后计时连续、数据不丢。
 - 深色模式、动态取色、无障碍内容描述（关键图标均有 contentDescription）、字符串全部资源化（无硬编码中文，`strings_ui.xml` / `strings_notify.xml`）。
 
@@ -98,7 +104,7 @@
 | 锁屏/息屏长时挂机 | 已用 force-stop 验证快照恢复；建议真机做一次「锁屏 30 分钟 → 解锁」与「低电量模式」冒烟。 |
 | 厂商 ROM 后台限制 | 小米/华为等需真机确认 FGS 与自启动白名单表现（Android 12+ 后台启动 FGS 受限时应用已 catch 降级，计时仍准确）。 |
 | API 27–34 | 最低支持 API 26，本次已在 **API 26** 与 **API 35** 两端做运行时验收；中间版本分支（通知渠道、动态取色 API31+、FGS type API34+）为代码级保护，未逐版本实机验证。 |
-| 阶段结束兜底提醒（真机复核） | 模拟器上前台服务会被系统自动重启，难以稳定复现「进程长期不存在」场景；建议真机在省电模式/自启动限制下复测。另：若用户在系统设置中关闭「精确闹钟」权限，应用会回退到非精确闹钟，提醒可能延迟数分钟；系统通知权限被关闭时兜底提醒同样不可见。 |
+| 阶段结束提醒（真机复核） | v1.2.2 已在模拟器验证「进程存活、应用在后台」场景会发出独立高优先级通知；但模拟器上前台服务会被系统自动重启，仍难以稳定复现「进程长期不存在」场景，建议真机在省电模式/自启动限制下复测。另：若用户在系统设置中关闭「精确闹钟」权限，应用会回退到非精确闹钟，提醒可能延迟数分钟（v1.2.2 已加首页横幅与设置项引导授权）；系统通知权限被关闭时提醒同样不可见。 |
 
 ## 6. 发布签名说明（重要）
 
@@ -107,7 +113,7 @@
 1. 若项目根目录存在 `keystore.properties`（字段 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`），自动使用正式 release 签名；
 2. 否则回退到 Android 标准 **debug 签名**，保证 `assembleRelease` 产物可直接安装。
 
-因此本次交付的 `dist/FocusTomato-v1.2.1.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
+因此本次交付的 `dist/FocusTomato-v1.2.2.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
 
 ## 7. 已知非阻塞问题
 
@@ -117,7 +123,7 @@
 - 资源目录按 lint 建议将 `mipmap-anydpi-v26` 合并为 `mipmap-anydpi`（minSdk 已为 26；`mipmap-anydpi-v33` 继续提供 Android 13+ 的 monochrome 主题图标）。
 - `gradle.properties` 已移除 `-Dfile.encoding=UTF-8`：项目路径含中文（`VC成果`）时该参数会触发 Gradle 已知缺陷（gradle/gradle#30304），导致测试 worker classpath 乱码、所有单测 `ClassNotFoundException`；移除后 47 个单测稳定通过。**请勿在中文路径下重新加入该参数。**
 - 工程路径非 ASCII，`gradle.properties` 中保留 `android.overridePathCheck=true`（AGP 8.7 需显式放行，环境已验证 UTF-8 路径处理正确）。
-- v1.2.0 新增精确闹钟能力：Manifest 声明 `SCHEDULE_EXACT_ALARM`（Android 12+ 普通权限，可由用户在系统设置中关闭），代码在无法精确调度时自动回退 `setAndAllowWhileIdle`；未申请 `USE_EXACT_ALARM`（上架政策限制），因此部分设备上提醒时间可能有分钟级偏差。
+- 精确闹钟能力（v1.2.0 起，v1.2.2 增加引导）：Manifest 声明 `SCHEDULE_EXACT_ALARM`（Android 12+ 特殊权限，默认未授予且用户可在系统设置中关闭），代码在无法精确调度时自动回退 `setAndAllowWhileIdle`；未申请 `USE_EXACT_ALARM`（上架政策限制），因此部分设备上提醒时间可能有分钟级偏差。v1.2.2 起未授权时首页显示「开启精确提醒」横幅、设置页「提醒」组提供「精确闹钟」入口；授权后通过 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 广播与 `MainActivity.onResume` 自动重新调度当前阶段闹钟。验证命令：`adb shell appops get com.focus.tomato SCHEDULE_EXACT_ALARM`、`adb shell appops set com.focus.tomato SCHEDULE_EXACT_ALARM allow`。
 - 跨天暂停、次日继续完成的专注按**开始日期**归属统计（与「按开始时间归属」的统计口径一致），因此不会计入完成当天；v1.2.1 起明细面板与「最近专注」会显示完整跨天起止时间与真实专注时长，避免被误认为「没有统计」。
 
 ## 8. 复现步骤
@@ -129,10 +135,10 @@ tools\build.cmd -Task assembleRelease
 
 # 产物
 # app\build\outputs\apk\release\app-release.apk
-# dist\FocusTomato-v1.2.1.apk（本次交付副本）
+# dist\FocusTomato-v1.2.2.apk（本次交付副本）
 
 # 安装
-adb install -r dist\FocusTomato-v1.2.1.apk
+adb install -r dist\FocusTomato-v1.2.2.apk
 
 # 单测
 tools\build.cmd -Task testDebugUnitTest

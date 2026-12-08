@@ -6,7 +6,6 @@ import com.focus.tomato.data.SettingsRepositoryImpl
 import com.focus.tomato.data.SessionRepositoryImpl
 import com.focus.tomato.data.TaskRepositoryImpl
 import com.focus.tomato.data.db.FocusDatabase
-import com.focus.tomato.domain.Timer
 import com.focus.tomato.domain.repository.SessionRepository
 import com.focus.tomato.domain.repository.SettingsRepository
 import com.focus.tomato.domain.repository.TaskRepository
@@ -33,7 +32,8 @@ class AppContainer(context: Context) {
 
     val sessionRepository: SessionRepository = SessionRepositoryImpl(database)
 
-    val timer: Timer = TimerManager(
+    /** 具体类型而非 [Timer] 接口：Activity 需要在回到前台时调 [TimerManager.refreshPhaseAlarm]。 */
+    val timer: TimerManager = TimerManager(
         context = appContext,
         settingsRepository = settingsRepository,
         taskRepository = taskRepository,

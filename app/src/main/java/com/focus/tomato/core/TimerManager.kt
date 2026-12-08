@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.focus.tomato.TomatoApp
 import com.focus.tomato.domain.Timer
 import com.focus.tomato.domain.model.AppSettings
 import com.focus.tomato.domain.model.FocusSession
@@ -350,14 +351,32 @@ class TimerManager(
                 syncPhaseAlarm(engine.state)
                 return
             }
-            // 提示音要立刻响：先于数据库操作。补录很久以前的完成事件不响铃；
-            // 系统兜底闹钟已发过提醒时也不重复响铃。
+            // 结束提醒：前台只播应用内提示音；后台时发系统通知（否则用户切走后就「没有提醒」）；
+            // 若系统兜底闹钟已经为这次结束发过提醒，则不再重复。
             val completionAgeMs = System.currentTimeMillis() - completion.endedAtWallMs
-            if (completion.completed &&
-                completionAgeMs <= FRESH_COMPLETION_WINDOW_MS &&
-                !PhaseAlarmScheduler.wasReminderDeliveredRecently(appContext)
-            ) {
-                playCompletionFeedback(completion.phase)
+            if (completion.completed && completionAgeMs <= FRESH_COMPLETION_WINDOW_MS) {
+                val reminderAlreadyDelivered =
+                    PhaseAlarmScheduler.wasReminderDeliveredFor(appContext, completion.endedAtWallMs)
+                if (!reminderAlreadyDelivered) {
+                    val appInForeground = (appContext as? TomatoApp)?.isAppInForeground == true
+                    if (appInForeground) {
+                        playCompletionFeedback(completion.phase)
+                    } else {
+                        val withAlert = currentSettings.soundEnabled || currentSettings.vibrationEnabled
+                        val posted = PhaseCompletionNotifier.post(
+                            context = appContext,
+                            phase = completion.phase,
+                            taskTitle = completion.taskTitle,
+                            withAlert = withAlert,
+                        )
+                        if (posted) {
+                            PhaseAlarmScheduler.markReminderDelivered(appContext, completion.endedAtWallMs)
+                        } else {
+                            // 通知发不出去（权限关闭等）时仍尽量用应用内声音提醒。
+                            playCompletionFeedback(completion.phase)
+                        }
+                    }
+                }
             }
             runCatching {
                 sessionRepository.insert(
@@ -464,6 +483,22 @@ class TimerManager(
     /** RUNNING 用 200ms 保证精度；IDLE / PAUSED 不耗时间，放宽到 1s 省电。 */
     private fun nextTickInterval(): Long =
         if (engine.state.status == TimerStatus.RUNNING) TICK_INTERVAL_MS else IDLE_TICK_INTERVAL_MS
+
+    /**
+     * 强制重排阶段结束兜底闹钟。
+     *
+     * 用于「精确闹钟权限被用户打开」或应用回到前台时：系统可能在权限变化时清掉旧闹钟，
+     * 此时需要按当前状态重新注册（权限未授予则自动退化为不精确闹钟）。
+     */
+    fun refreshPhaseAlarm() {
+        scope.launch {
+            readyToken.await()
+            commandMutex.withLock {
+                scheduledAlarmAt = 0L
+                syncPhaseAlarm(engine.state)
+            }
+        }
+    }
 
     private companion object {
         const val TAG = "TimerManager"
