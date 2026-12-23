@@ -67,6 +67,44 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
         id
     }
 
+    /**
+     * 仅更新手动补记的专注记录。
+     *
+     * WHERE 里带上 `planned_ms <= 0 AND phase = 'FOCUS'`，即使上层误传了自动计时产生的
+     * 会话 id，也不会改动自动记录（返回 false）。任务已被删除时安全降级为无关联任务，
+     * 与插入路径同样兜底外键约束。更新后立即刷新最近记录与统计快照。
+     */
+    override suspend fun updateManual(session: FocusSession): Boolean = withContext(Dispatchers.IO) {
+        if (!session.isManual || session.id <= 0L) return@withContext false
+        val db = database.writableDatabase
+        val where = "${DbSchema.COL_ID} = ? AND ${DbSchema.COL_PLANNED_MS} <= 0 AND ${DbSchema.COL_PHASE} = ?"
+        val args = arrayOf(session.id.toString(), Phase.FOCUS.name)
+        val resolvedTaskId = session.taskId?.takeIf { db.taskExists(it) }
+        val rows = try {
+            db.update(DbSchema.TABLE_SESSIONS, session.toContentValues(resolvedTaskId), where, args)
+        } catch (_: SQLiteConstraintException) {
+            db.update(DbSchema.TABLE_SESSIONS, session.toContentValues(null), where, args)
+        }
+        if (rows > 0) publish(db)
+        rows > 0
+    }
+
+    /**
+     * 仅删除手动补记的专注记录（同样用 `planned_ms <= 0 AND phase = 'FOCUS'` 守卫）。
+     * 自动计时产生的会话不受影响；删除成功后立即刷新最近记录与统计快照。
+     */
+    override suspend fun deleteManual(id: Long): Boolean = withContext(Dispatchers.IO) {
+        if (id <= 0L) return@withContext false
+        val db = database.writableDatabase
+        val rows = db.delete(
+            DbSchema.TABLE_SESSIONS,
+            "${DbSchema.COL_ID} = ? AND ${DbSchema.COL_PLANNED_MS} <= 0 AND ${DbSchema.COL_PHASE} = ?",
+            arrayOf(id.toString(), Phase.FOCUS.name),
+        )
+        if (rows > 0) publish(db)
+        rows > 0
+    }
+
     override suspend fun todayPomodoroCount(): Int = withContext(Dispatchers.IO) {
         val zone = ZoneId.systemDefault()
         val window = StatsCalculator.dayWindow(System.currentTimeMillis(), zone)

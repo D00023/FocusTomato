@@ -339,4 +339,21 @@
     <string name="ui_manual_saved">已添加专注记录</string>
     <string name="ui_manual_save_failed">添加失败，请重试</string>
 
+    <!-- v1.2.5：仅手动添加的专注记录可编辑 / 删除 -->
+    <string name="ui_stats_manual_edit_hint">点击带「手动添加」徽章的记录可编辑或删除</string>
+    <string name="ui_cd_edit_manual_record">编辑或删除这条手动记录</string>
+    <string name="ui_manual_edit_title">编辑专注记录</string>
+    <string name="ui_manual_edit_subtitle">仅手动添加的记录可编辑或删除；保存后统计与任务番茄数会同步更新</string>
+    <string name="ui_manual_edit_summary">修改为：%1$s %2$s – %3$s · %4$d 分钟</string>
+    <string name="ui_manual_update">保存修改</string>
+    <string name="ui_manual_delete">删除这条记录</string>
+    <string name="ui_manual_delete_confirm_title">删除这条专注记录？</string>
+    <string name="ui_manual_delete_confirm_message">删除后，今日概览、连续天数与关联任务的番茄数会同步更新，且无法撤销。</string>
+    <string name="ui_manual_updated">已更新专注记录</string>
+    <string name="ui_manual_update_failed">更新失败，请重试</string>
+    <string name="ui_manual_update_not_allowed">仅手动添加的记录可以编辑</string>
+    <string name="ui_manual_deleted">已删除专注记录</string>
+    <string name="ui_manual_delete_failed">删除失败，请重试</string>
+    <string name="ui_manual_delete_not_allowed">仅手动添加的记录可以删除</string>
+
 </resources>

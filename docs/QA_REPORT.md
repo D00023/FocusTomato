@@ -1,7 +1,7 @@
-# QA 验收报告 — 番茄专注 v1.2.4
+# QA 验收报告 — 番茄专注 v1.2.5
 
-> 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据；v1.1.0（首页快捷设置）于 2026-12-01 补充验收；v1.2.0（阶段结束兜底提醒、统计明细）于 2026-12-07 补充验收；v1.2.1（横屏统计明细滚动、跨天专注时长显示修复）于 2026-12-08 补充验收；v1.2.2（后台阶段结束提醒、精确闹钟引导）于 2026-12-08 补充验收；v1.2.3（数据导出/导入备份）于 2026-12-08 补充验收；v1.2.4（手动添加专注记录、导入标题修复）于 2026-12-23 补充验收。
-> 所有截图位于 `docs/qa/` 与 `docs/home-quick-settings/`；v1.2.0 新增截图见 `docs/qa/stats_v120_*.png`、`docs/qa/stats_day_detail_sheet.png`、`docs/qa/stats_heatmap_detail_sheet.png`、`docs/qa/stats_hour_detail_sheet.png`、`docs/qa/alarm_fallback_notification.png`；v1.2.1 修复对比见 `docs/qa/stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`；v1.2.2 后台结束提醒证据见 `docs/qa/v122_bg_notification.png`、`docs/qa/v122_break_notification.png`；v1.2.3 数据备份与迁移证据见 `docs/qa/v123_settings_data.png`、`docs/qa/v123_import_confirm.png`、`docs/qa/v123_restored_stats.png`；v1.2.4 手动补记证据见 `docs/qa/v124_manual_sheet.png`、`v124_manual_validation.png`、`v124_manual_saved.png`、`v124_manual_task_picker.png`、`v124_stats_top.png`、`v124_task_progress.png`、`v124_detail_manual.png`、`v124_empty_state_fab.png`、`v124_import_restored_stats.png`、`v124_import_recent.png`；APK 位于 `dist/`。
+> 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据；v1.1.0（首页快捷设置）于 2026-12-01 补充验收；v1.2.0（阶段结束兜底提醒、统计明细）于 2026-12-07 补充验收；v1.2.1（横屏统计明细滚动、跨天专注时长显示修复）于 2026-12-08 补充验收；v1.2.2（后台阶段结束提醒、精确闹钟引导）于 2026-12-08 补充验收；v1.2.3（数据导出/导入备份）于 2026-12-08 补充验收；v1.2.4（手动添加专注记录、导入标题修复）于 2026-12-23 补充验收；v1.2.5（手动记录可编辑 / 删除）于 2026-12-23 补充验收。
+> 所有截图位于 `docs/qa/` 与 `docs/home-quick-settings/`；v1.2.0 新增截图见 `docs/qa/stats_v120_*.png`、`docs/qa/stats_day_detail_sheet.png`、`docs/qa/stats_heatmap_detail_sheet.png`、`docs/qa/stats_hour_detail_sheet.png`、`docs/qa/alarm_fallback_notification.png`；v1.2.1 修复对比见 `docs/qa/stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`；v1.2.2 后台结束提醒证据见 `docs/qa/v122_bg_notification.png`、`docs/qa/v122_break_notification.png`；v1.2.3 数据备份与迁移证据见 `docs/qa/v123_settings_data.png`、`docs/qa/v123_import_confirm.png`、`docs/qa/v123_restored_stats.png`；v1.2.4 手动补记证据见 `docs/qa/v124_manual_sheet.png`、`v124_manual_validation.png`、`v124_manual_saved.png`、`v124_manual_task_picker.png`、`v124_stats_top.png`、`v124_task_progress.png`、`v124_detail_manual.png`、`v124_empty_state_fab.png`、`v124_import_restored_stats.png`、`v124_import_recent.png`；v1.2.5 手动记录编辑与删除证据见 `docs/qa/v125_recent_list_edit_hint.png`、`v125_edit_sheet.png`、`v125_edited_saved.png`、`v125_detail_reopened_after_edit.png`、`v125_delete_confirm.png`、`v125_stats_after_delete.png`、`v125_transfer_task_counts.png`、`v125_import_restored.png`、`v125_import_restored_stats.png`；APK 位于 `dist/`。
 
 ## 1. 验收环境
 
@@ -13,7 +13,7 @@
 | Android SDK | compileSdk 35，build-tools 35.0.0，platform-tools 37.0.1 |
 | 运行设备 | Android Emulator（Pixel 6 规格，1080×2400，Android 15 / API 35，x86_64，google_apis） |
 | 兼容性设备 | Android Emulator（1080×2400，Android 8.0 / API 26，x86_64，google_apis，3 键导航） |
-| 安装包 | `dist/FocusTomato-v1.2.4.apk`（release，R8 混淆压缩，2,276,987 字节；SHA-256 `8B4EA2184E1BBB5D0FD50ADDDF6B9B7A223E81F83A5DBF13B7360B476591923A`） |
+| 安装包 | `dist/FocusTomato-v1.2.5.apk`（release，R8 混淆压缩，2,299,927 字节；SHA-256 `14ACC11866C1BC45152AF52CA0052A6172496B15D41384A1112B43FDBBD74785`） |
 | 签名 | APK Signature Scheme v2 校验通过；**使用 Android Debug 证书**（环境安全策略禁止生成发布密钥，详见第 6 节） |
 
 ## 2. 构建与自动化测试门禁
@@ -21,12 +21,12 @@
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
 | 主源码编译 | `tools\build.cmd -Task compileDebugKotlin` | BUILD SUCCESSFUL，0 error |
-| JVM 单元测试 | `tools\build.cmd -Task testDebugUnitTest` | BUILD SUCCESSFUL，**67 / 67 通过**（TimerEngineTest 22、StatsCalculatorTest 16、SettingsClampTest 9、ManualFocusRulesTest 20），0 失败 0 跳过 |
-| Debug APK | `tools\build.cmd -Task assembleDebug` | BUILD SUCCESSFUL，`app-debug.apk` 18,394,301 B |
-| Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,276,987 B（R8 + resource shrink） |
+| JVM 单元测试 | `tools\build.cmd -Task testDebugUnitTest` | BUILD SUCCESSFUL，**75 / 75 通过**（TimerEngineTest 22、StatsCalculatorTest 16、SettingsClampTest 9、ManualFocusRulesTest 28），0 失败 0 跳过 |
+| Debug APK | `tools\build.cmd -Task assembleDebug` | BUILD SUCCESSFUL，`app-debug.apk` 18,400,853 B |
+| Release APK | `tools\build.cmd -Task assembleRelease` | BUILD SUCCESSFUL，`app-release.apk` 2,299,927 B（R8 + resource shrink） |
 | Lint | `tools\build.cmd -Task lintDebug` | BUILD SUCCESSFUL，**0 error / 47 warning**（另 6 条 Information：`ManualFocusSheet.kt` 的 AutoboxingStateCreation；未使用资源、getIdentifier 反射提示、Modifier 顺序、MissingPermission 抑制等均无运行时影响） |
 | APK 签名校验 | `apksigner verify --print-certs` | Verifies；v2 scheme: true |
-| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 7 / versionName 1.2.4，minSdk 26，targetSdk 35，label「番茄专注」 |
+| APK 元数据 | `aapt2 dump badging` | package `com.focus.tomato`，versionCode 8 / versionName 1.2.5，minSdk 26，targetSdk 35，label「番茄专注」 |
 
 依赖注入/架构检查（静态）：`AppContainer` 为唯一依赖入口，UI 仅通过 `container.*` 访问 data 与 Timer，未直接引用 `TimerEngine`；无 INTERNET 权限；数据全部存储在本机（SQLite + DataStore），无账号、无遥测。
 
@@ -74,7 +74,15 @@
 | 38 | 手动添加：取消/返回不写入（v1.2.4） | 统计页再次点「手动添加」打开表单 → 直接按系统返回键关闭 → 查数据库 | 表单关闭回到统计页；sessions 仍为 20 条，其中 `planned_ms=0` 的手动记录仍为 2 条——取消/返回不产生任何写入 | v1.2.4 数据库验证 |
 | 39 | 手动记录随 JSON 备份导出/导入 + 未关联任务标题修复（v1.2.4） | ① 设置 → 数据 → 导出数据，检查 5,773 字节 JSON；② 卸载应用并重装（模拟换机/回退空数据）：统计页为空态但「手动添加」FAB 仍显示，点开表单后返回；③ 设置 → 导入数据 → 选备份 → 确认「导入并覆盖数据？」→ 导入；④ 查统计页、近期列表、任务页与数据库 | ① JSON 含 `app=focus_tomato`、`schemaVersion=1`、`appVersion=1.2.4`、tasks=1、sessions=20；两条手动记录 `plannedMs=0`、`completed=true`，其中一条 `taskTitle=null, taskId=null`、一条 `taskTitle="Focus QA Task", taskId=1`；任务 `completedPomodoros=1, isDone=false`；② 重装后空态 + FAB 正常；③ 导入后恢复：单次专注 1 分钟、今日 1 / 1 / 0、连续 2 天、累计 109 分钟、日均 18 分钟、近 7 天 2 个、近 30 天 12 个；任务页 Focus QA Task **1 / 1**；近期列表两条手动记录带「手动添加」徽章，未关联任务显示为「未关联任务」；④ 数据库 `sessions.task_title` 恢复为 SQL NULL（非字面量 "null"）——修复了 v1.2.3 的 `JSONObject.optString` 把 JSON null 读成字符串 `"null"` 的缺陷；界面同时对旧版本导入遗留的字面量 `"null"` 兜底显示为「未关联任务」 | `v124_import_restored_stats.png`、`v124_import_recent.png`、`v124_empty_state_fab.png`、`v124_import_confirm.png` |
 
-结果：**API 35 上 39 / 39 场景通过**（v1.0.0 基线 19 项 + v1.1.0 首页快捷设置 3 项 + v1.2.0 统计明细 3 项与兜底提醒 1 项 + v1.2.1 横屏明细滚动与跨天时长 1 项 + v1.2.2 后台提醒 2 项与精确闹钟引导 1 项 + v1.2.3 数据导出/导入/非法备份容错 3 项与提醒回归 1 项 + v1.2.4 手动补记 5 项），另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
+| 40 | 手动记录：编辑入口与回填（v1.2.5） | 统计 → 滚到「最近专注」，查看提示与编辑图标；点「Focus QA Task / 21:20 · 25 分钟 / 手动添加」行 | 「最近专注」标题下显示「点击带「手动添加」徽章的记录可编辑或删除」；手动记录行尾带编辑图标（内容描述「编辑或删除这条手动记录」）；点击后弹出「编辑专注记录」表单，副标题「仅手动添加的记录可编辑或删除；保存后统计与任务番茄数会同步更新」，四字段预填当前值（昨天 · 12月22日 / 21:20 / 25 分钟 / Focus QA Task），摘要「修改为：12月22日 21:20 – 21:45 · 25 分钟」，底部有「保存修改」与「删除这条记录」 | `v125_recent_list_edit_hint.png`、`v125_edit_sheet.png` |
+| 41 | 手动记录：修改时长并保存（v1.2.5） | 编辑表单点「专注时长」→ 预设 45 → 确定 → 点「保存修改」；回到统计页顶部查数据库 | 摘要变为「修改为：12月22日 21:20 – 22:05 · 45 分钟」；保存后 snackbar「已更新专注记录」；最近专注该行变为「Focus QA Task / 21:20 · 45 分钟 / 手动添加」；数据库 `id=23, duration_ms=2700000, ended_at=1797977100000, planned_ms=0, task_id=1`；任务进度仍 1 / 1；统计页 今日 1 / 1 / 0、连续 2 天、近 7 天 2 个、近 30 天 12 个不变，累计专注 109 → **129 分钟**、日均 18 → **21 分钟** | `v125_edited_saved.png` |
+| 42 | 手动记录：明细内编辑并解除任务关联（v1.2.5） | 统计页点近 7 天柱「二」→ 明细中查看手动记录并点按 → 关联任务改为「不关联任务」→ 保存修改 | 明细显示「专注 45 分钟 · 完成 1 个番茄 / Focus QA Task / 21:20 – 22:05 · 45 分钟 / 手动添加」与编辑图标、编辑提示；点按手动记录后明细关闭并打开预填的编辑表单；保存后 snackbar + 明细**自动重新打开**，显示「未关联任务 / 21:20 – 22:05 · 45 分钟 / 手动添加」；数据库该行 `task_id=NULL、task_title=NULL、duration_ms=2700000、planned_ms=0`；任务页 Focus QA Task 由 1 / 1 变为 **0 / 1**（已完成番茄数 1 → 0） | `v125_detail_reopened_after_edit.png` |
+| 43 | 手动记录：自动计时记录不可编辑（v1.2.5） | 在「最近专注」逐个点按自动记录（如「未关联任务 / 12:31 · 5 分钟 / 已完成」） | 自动记录带「已完成 / 未完成」徽章、没有编辑图标；点按无任何弹层或跳转，界面与数据不变；只有带「手动添加」徽章的记录才能进入编辑 / 删除表单 | v1.2.5 界面验证（同 `v125_recent_list_edit_hint.png`） |
+| 44 | 手动记录：重新关联与跨任务转移（v1.2.5） | ① 把该记录（45 分钟）关联任务改回 Focus QA Task 并保存；② 任务页新建 Second Task；③ 把记录关联任务由 Focus QA Task 改为 Second Task 并保存；查数据库与任务页 | ① Focus QA Task 回到 **1 / 1**，数据库 `task_id=1, completed_pomodoros=1`；② 新任务 Second Task 0 / 1；③ 列表该行标题变为 Second Task，明细同步；数据库 `task_id=2, task_title='Second Task'`，Focus QA Task 已完成 1 → **0**、Second Task 0 → **1**；任务页 Second Task **1 / 1**、Focus QA Task **0 / 1**、2 个进行中 | `v125_transfer_task_counts.png` |
+| 45 | 手动记录：删除二次确认、取消与确认（v1.2.5） | 点开手动记录 → 点「删除这条记录」→ 在确认弹窗点「取消」；再次删除并点「删除」；返回统计页顶部与昨日明细 | 确认弹窗标题「删除这条专注记录？」、正文「删除后，今日概览、连续天数与关联任务的番茄数会同步更新，且无法撤销。」、按钮「取消 / 删除」；点「取消」后回到编辑表单，数据库仍 20 条（手动 2 条）、该记录与任务计数不变；确认删除后 snackbar「已删除专注记录」，表单关闭，列表只剩「未关联任务 / 13:25 · 1 分钟 / 手动添加」，共 12 个番茄；数据库 19 条（手动 1 条）、`id=23` 已不存在，Second Task 已完成 1 → **0**；统计页 连续 2 → **1 天**、累计 129 → **84 分钟**、日均 21 → **16 分钟**、近 7 天 2 → **1 个**、近 30 天 12 → **11 个**，今日 1 / 1 / 0 不变；点近 7 天柱「二」明细显示「专注 0 分钟 · 完成 0 个番茄 / 这段时间没有专注记录」 | `v125_delete_confirm.png`、`v125_stats_after_delete.png` |
+| 46 | 手动记录：编辑 / 删除后的导出导入往返（v1.2.5） | ① 把记录改为 45 分钟并关联 Focus QA Task 后导出数据，检查 JSON；② 删除该记录（再于转移后删除一次）；③ 设置 → 导入数据 → 选择 `focus-tomato-backup-20261223-1410.json` → 确认导入；查数据库、统计页、任务页 | ① 导出文件 5,773 字节，`app=focus_tomato`、`schemaVersion=1`、`appVersion=1.2.5`、tasks=1、sessions=20；手动记录 `id=23`：`taskId=1, taskTitle="Focus QA Task", startedAt=1797974400000, endedAt=1797977100000, durationMs=2700000, plannedMs=0, completed=true`；任务 `completedPomodoros=1, isDone=false`；② 删除后数据库 19 条（手动 1 条）、两个任务已完成数均为 0；③ 导入提示「数据已导入」，数据库恢复 20 条（手动 2 条）、`id=23` 恢复为 `task_id=1, task_title='Focus QA Task', duration_ms=2700000, planned_ms=0`，任务 Focus QA Task 恢复 1 / 1（第二个任务 Second Task 被备份整体覆盖后不存在）；统计页恢复 今日 1 / 1 / 0、连续 2 天、累计专注 129 分钟、日均 21 分钟、近 7 天 2 个、近 30 天 12 个 | `v125_import_restored.png`、`v125_import_restored_stats.png` |
+
+结果：**API 35 上 46 / 46 场景通过**（v1.0.0 基线 19 项 + v1.1.0 首页快捷设置 3 项 + v1.2.0 统计明细 3 项与兜底提醒 1 项 + v1.2.1 横屏明细滚动与跨天时长 1 项 + v1.2.2 后台提醒 2 项与精确闹钟引导 1 项 + v1.2.3 数据导出/导入/非法备份容错 3 项与提醒回归 1 项 + v1.2.4 手动补记 5 项 + v1.2.5 手动记录编辑 / 删除 7 项），另在 **API 26** 上完成 5 项兼容性冒烟（见下节）。未发现崩溃、ANR、明显布局破损或数据不一致。
 
 ### 3.1 API 26（Android 8.0）兼容性冒烟
 
@@ -107,6 +115,8 @@
 - 数据备份与迁移（v1.2.3）：设置 → 数据提供「导出数据 / 导入数据」。导出把全部任务、全部专注记录与设置写成带版本号的 JSON（`schemaVersion=1`，通过系统文件选择器保存，无需存储权限）；导入先校验应用标识与格式版本，再在 SQLite 事务内整体替换任务与会话（保留原始 id，任务与历史记录的关联、任务番茄计数、统计口径均可完整复现），随后写回设置并刷新界面；非法/损坏/其他应用的文件会安全失败且不改动原数据。
 - 手动添加专注记录（v1.2.4）：统计页右下角「手动添加」FAB（空数据时同样显示）打开底部表单，可选择日期（不可选未来日期）、开始时间（± 小时/分钟步进）、专注时长（1–600 分钟，预设 15/25/45/60/90）、可选关联任务（不关联任务或当前未完成任务）。结束时间晚于当前时间时即时提示「结束时间不能晚于当前时间，请调整开始时间或时长」并禁用保存；保存后写入一条 `phase=FOCUS`、`completed=true`、`plannedMs=0`、`durationMs=时长×60000` 的会话（不新增表/列，数据库版本不变），计入今日概览、连续天数、7 天/30 天图表、24 小时分布与累计/日均数据；关联任务时该任务已完成番茄数 +1（不会自动标记任务完成）；最近专注与明细弹层中显示「手动添加」徽章；记录可随 JSON 备份导出/导入。
 - 导入标题修复（v1.2.4）：`BackupManager` 解析可空字符串（`taskTitle`、`note`、`soundId` 等）时改用「缺失/JSON null/空串 → null」的辅助函数，避免 Android `org.json` 的 `optString` 把 JSON null 变成字面量 `"null"`；v1.2.3 导出后导入的「未关联任务」记录不再显示为 `null`。界面同时对旧版导入已写入数据库的字面量 `"null"` 标题按「未关联任务」展示。
+- 手动记录编辑与删除（v1.2.5）：统计页「最近专注」与图表明细中，带「手动添加」徽章的记录（`FocusSession.isManual`，即 `phase=FOCUS && plannedMs<=0`）可点按打开「编辑专注记录」表单；日期、开始时间、专注时长（1–600 分钟）与可选关联任务全部预填当前值，校验沿用添加表单（不可为未来日期、结束不得晚于当前时刻、时长 1–600 分钟），保存写回原 `id` 并保持 `plannedMs=0、completed=true`。表单底部「删除这条记录」经 `ConfirmDialog` 二次确认后按 `id` 删除会话。编辑与删除只作用于手动记录：`SessionRepository.updateManual / deleteManual` 的 SQL 条件同时限定 `id`、`plannedMs<=0` 且 `phase='FOCUS'`，成功后立即 `publish` 刷新最近专注、统计与今日目标；`StatsViewModel.submitManualEdit / deleteManualRecord` 在任务关联变化时回退 / 转移任务的已完成番茄数（旧任务 −1、新任务 +1；删除时关联任务 −1；`incrementCompletedPomodoros` 用 `MAX(0, …)` 防负）。从明细进入编辑时先收起明细，保存 / 删除完成或取消后自动回到该明细；提示文案「已更新专注记录 / 已删除专注记录」，失败时「更新失败，请重试 / 删除失败，请重试」。数据库版本与备份格式不变。
+- 数据安全守卫（v1.2.5）：非手动记录即使被传入 `updateManual / deleteManual` 也会被规则层与 SQL 条件双重拒绝（无效 id 或自动计时记录返回 false，不写库）；编辑后的 `taskId` 若在任务表中不存在则按未关联任务写入（与 `insert` 一致）。
 
 ## 5. 未覆盖 / 待真机复核项
 
@@ -126,7 +136,7 @@
 1. 若项目根目录存在 `keystore.properties`（字段 `storeFile` / `storePassword` / `keyAlias` / `keyPassword`），自动使用正式 release 签名；
 2. 否则回退到 Android 标准 **debug 签名**，保证 `assembleRelease` 产物可直接安装。
 
-因此本次交付的 `dist/FocusTomato-v1.2.4.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
+因此本次交付的 `dist/FocusTomato-v1.2.5.apk` 是 **debug 证书签名的 release 包**：功能与正式包一致（同样经过 R8），但**不能用于应用商店上架**。上架时只需在工程根目录放入自己的 `keystore.properties` 并重新执行 `tools\build.cmd -Task assembleRelease`，无需改代码。
 
 ## 7. 已知非阻塞问题
 
@@ -134,12 +144,12 @@
 - `tools\build.cmd -Task lintDebug` 当前为 **0 error / 47 warning**（另有 6 条 Information：新代码 `ManualFocusSheet.kt` 中 6 处 `mutableStateOf` 可改用 `mutableLongStateOf` / `mutableIntStateOf` 的自动装箱提示，不影响功能）：未使用资源（主题/字符串中的预留资源，保留以便后续扩展）、`DiscouragedApi`（`getIdentifier` 动态找 raw 资源，属刻意设计并以 `R.raw.*` 兜底）、`ModifierParameter` 顺序、`MonochromeLauncherIcon`（v33 目录已提供 monochrome 变体，lint 只检查基线目录）等，均无运行时影响。
 - 已为两处刻意行为加注释与 lint 抑制：`TimerSnapshotStore` 的快照写入使用同步 `commit()`（进程随时可能被杀，必须同步落盘，`@SuppressLint("ApplySharedPref")`）；`TimerService.updateNotification` 在通知权限被拒时 `notify()` 只会静默丢弃（`@SuppressLint("MissingPermission")`，外层仍有 try-catch）。
 - 资源目录按 lint 建议将 `mipmap-anydpi-v26` 合并为 `mipmap-anydpi`（minSdk 已为 26；`mipmap-anydpi-v33` 继续提供 Android 13+ 的 monochrome 主题图标）。
-- `gradle.properties` 已移除 `-Dfile.encoding=UTF-8`：项目路径含中文（`VC成果`）时该参数会触发 Gradle 已知缺陷（gradle/gradle#30304），导致测试 worker classpath 乱码、所有单测 `ClassNotFoundException`；移除后 67 个单测稳定通过。**请勿在中文路径下重新加入该参数。**
+- `gradle.properties` 已移除 `-Dfile.encoding=UTF-8`：项目路径含中文（`VC成果`）时该参数会触发 Gradle 已知缺陷（gradle/gradle#30304），导致测试 worker classpath 乱码、所有单测 `ClassNotFoundException`；移除后 75 个单测稳定通过。**请勿在中文路径下重新加入该参数。**
 - 工程路径非 ASCII，`gradle.properties` 中保留 `android.overridePathCheck=true`（AGP 8.7 需显式放行，环境已验证 UTF-8 路径处理正确）。
 - 精确闹钟能力（v1.2.0 起，v1.2.2 增加引导）：Manifest 声明 `SCHEDULE_EXACT_ALARM`（Android 12+ 特殊权限，默认未授予且用户可在系统设置中关闭），代码在无法精确调度时自动回退 `setAndAllowWhileIdle`；未申请 `USE_EXACT_ALARM`（上架政策限制），因此部分设备上提醒时间可能有分钟级偏差。v1.2.2 起未授权时首页显示「开启精确提醒」横幅、设置页「提醒」组提供「精确闹钟」入口；授权后通过 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 广播与 `MainActivity.onResume` 自动重新调度当前阶段闹钟。验证命令：`adb shell appops get com.focus.tomato SCHEDULE_EXACT_ALARM`、`adb shell appops set com.focus.tomato SCHEDULE_EXACT_ALARM allow`。
 - 跨天暂停、次日继续完成的专注按**开始日期**归属统计（与「按开始时间归属」的统计口径一致），因此不会计入完成当天；v1.2.1 起明细面板与「最近专注」会显示完整跨天起止时间与真实专注时长，避免被误认为「没有统计」。
 - 备份文件兼容性（v1.2.3）：备份格式带 `schemaVersion=1`，当前版本只接受该版本；未来若升级格式，会保证旧备份可导入。v1.2.2 及更早版本没有导入入口，回退到旧版后无法把备份写回，需重新升级后再导入（详见用户手册 Q13）。
-- 手动补记的口径与边界（v1.2.4）：手动记录固定记为已完成的专注（`completed=true`），因此**始终计为 1 个番茄**并累加其全部时长（分钟数取整）；日期归属按所选日期（开始时间所在的本地日期）计算，24 小时分布按所选开始时间的小时归属；不参与计时器周期（`cycleIndex`）与今日目标以外的自动流程。允许补记的最早日期不限（日期选择器可选任意过去日期），时长 1–600 分钟，结束时间不得晚于保存时刻；开始时间+时长跨过午夜时仍按开始日期归属（与自动完成的跨天记录口径一致）。手动记录不支持事后编辑/删除单条（可用「清空统计数据」整体清除，或导入备份覆盖）。
+- 手动补记的口径与边界（v1.2.4）：手动记录固定记为已完成的专注（`completed=true`），因此**始终计为 1 个番茄**并累加其全部时长（分钟数取整）；日期归属按所选日期（开始时间所在的本地日期）计算，24 小时分布按所选开始时间的小时归属；不参与计时器周期（`cycleIndex`）与今日目标以外的自动流程。允许补记的最早日期不限（日期选择器可选任意过去日期），时长 1–600 分钟，结束时间不得晚于保存时刻；开始时间+时长跨过午夜时仍按开始日期归属（与自动完成的跨天记录口径一致）。v1.2.5 起，手动记录可在最近专注 / 明细中点按编辑或删除：编辑保留原 `id` 并重新校验（1–600 分钟、不得为未来日期、结束不得晚于当前时刻）；删除为物理删除且不可撤销，「清空统计数据」与导入备份覆盖仍可用；关联任务随编辑 / 删除联动（旧任务 −1、新任务 +1），任务番茄计数不会小于 0。
 - v1.2.3 导入备份时的标题问题（v1.2.4 已修复）：v1.2.3 的 `BackupManager.parseSessions` 用 `optString(KEY_TASK_TITLE, "")` 读取任务名，Android 的 `org.json` 会把 JSON `null` 转成字符串 `"null"`，导致导入后未关联任务的记录标题显示为 `null`。v1.2.4 已改为对 null 安全的读取方式；若此前已用 v1.2.3 导入过并产生字面量 `"null"` 标题，v1.2.4 的最近专注与明细会将其显示为「未关联任务」。旧版 v1.2.3 导出的备份仍可在 v1.2.4 中导入，无需修改文件。
 
 ## 8. 复现步骤
@@ -151,10 +161,10 @@ tools\build.cmd -Task assembleRelease
 
 # 产物
 # app\build\outputs\apk\release\app-release.apk
-# dist\FocusTomato-v1.2.4.apk（本次交付副本）
+# dist\FocusTomato-v1.2.5.apk（本次交付副本）
 
 # 安装
-adb install -r dist\FocusTomato-v1.2.4.apk
+adb install -r dist\FocusTomato-v1.2.5.apk
 
 # 单测
 tools\build.cmd -Task testDebugUnitTest

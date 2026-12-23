@@ -132,6 +132,41 @@ object ManualFocusRules {
     }
 
     /**
+     * 已有手动记录 → 编辑表单的初始输入（日期 / 开始分钟 / 时长 / 关联任务），用于编辑时回填。
+     *
+     * 仅手动记录可编辑：非手动记录返回 null。
+     * v1.2.3 曾把备份里的 JSON null 标题读成字面量 "null"，这里一并还原为「无标题」。
+     */
+    fun toInput(session: FocusSession, zone: ZoneId): ManualFocusInput? {
+        if (!session.isManual) return null
+        val zoned = Instant.ofEpochMilli(session.startedAt).atZone(zone)
+        return ManualFocusInput(
+            date = zoned.toLocalDate(),
+            startMinuteOfDay = zoned.hour * 60 + zoned.minute,
+            durationMinutes = (session.durationMs / MS_PER_MINUTE).toInt()
+                .coerceIn(MIN_MINUTES, MAX_MINUTES),
+            taskId = session.taskId,
+            taskTitle = session.taskTitle?.trim()?.takeIf { it.isNotEmpty() && it != "null" },
+        )
+    }
+
+    /**
+     * 编辑已有手动记录：按 [input] 重新走一遍校验，生成「保留原 id」的新会话。
+     *
+     * 校验不通过、或 [original] 不是手动记录时返回 null（调用方不得写入）。
+     * 结果仍是 FOCUS + completed=true + plannedMs=0，手动记录标记不会丢失。
+     */
+    fun buildEditedManualSession(
+        nowMs: Long,
+        zone: ZoneId,
+        original: FocusSession,
+        input: ManualFocusInput,
+    ): FocusSession? {
+        if (!original.isManual) return null
+        return buildManualSession(nowMs, zone, input)?.copy(id = original.id)
+    }
+
+    /**
      * 表单默认的开始时间：从「现在」往前推 [durationMinutes] 分钟，向下取整到分钟。
      * 若推到昨天，则日期自动回退到昨天，保证默认值总是合法（结束时间不晚于现在）。
      */

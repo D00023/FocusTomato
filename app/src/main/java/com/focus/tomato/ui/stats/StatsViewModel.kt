@@ -158,6 +158,103 @@ class StatsViewModel(
         }
     }
 
+    /**
+     * 修改一条**手动添加**的专注记录（保留原 id）。
+     *
+     * - [original] 不是手动记录：不改库，提示「仅手动添加的记录可以编辑」并回调 onDone(false)；
+     * - 新输入校验不通过（例如结束时间已经超过现在）：不改库，提示失败并回调 onDone(false)；
+     * - 仓库层用 `id + planned_ms<=0 + phase=FOCUS` 守卫，自动计时产生的记录永远不会被改写；
+     * - 关联任务变化时同步任务番茄数：旧任务 -1、新任务 +1（同一任务不变则不动）；
+     * - 更新成功后统计、最近专注由仓库重新发布，任务列表由任务仓库重新发布，界面自动刷新。
+     */
+    fun submitManualEdit(original: FocusSession, input: ManualFocusInput, onDone: (Boolean) -> Unit) {
+        if (_savingManual.value) return
+        if (!original.isManual) {
+            _messageRes.value = R.string.ui_manual_update_not_allowed
+            onDone(false)
+            return
+        }
+        val edited = ManualFocusRules.buildEditedManualSession(
+            nowMs = System.currentTimeMillis(),
+            zone = ZoneId.systemDefault(),
+            original = original,
+            input = input,
+        )
+        if (edited == null) {
+            _messageRes.value = R.string.ui_manual_update_failed
+            onDone(false)
+            return
+        }
+        _savingManual.value = true
+        viewModelScope.launch {
+            val updated = runCatching { sessionRepository.updateManual(edited) }
+            val ok = updated.getOrNull() == true
+            if (ok) {
+                val oldTaskId = original.taskId
+                val newTaskId = edited.taskId
+                if (oldTaskId != newTaskId) {
+                    if (oldTaskId != null) {
+                        runCatching { taskRepository.incrementCompletedPomodoros(oldTaskId, -1) }
+                            .onFailure { Log.w(TAG, "编辑手动记录时旧任务番茄数 -1 失败: taskId=$oldTaskId", it) }
+                    }
+                    if (newTaskId != null) {
+                        runCatching { taskRepository.incrementCompletedPomodoros(newTaskId, 1) }
+                            .onFailure { Log.w(TAG, "编辑手动记录时新任务番茄数 +1 失败: taskId=$newTaskId", it) }
+                    }
+                }
+                _messageRes.value = R.string.ui_manual_updated
+                _savingManual.value = false
+                onDone(true)
+            } else {
+                if (updated.isFailure) {
+                    Log.w(TAG, "更新手动专注记录失败: id=${original.id}", updated.exceptionOrNull())
+                }
+                _messageRes.value = R.string.ui_manual_update_failed
+                _savingManual.value = false
+                onDone(false)
+            }
+        }
+    }
+
+    /**
+     * 删除一条**手动添加**的专注记录。
+     *
+     * - [session] 不是手动记录：不改库，提示「仅手动添加的记录可以删除」并回调 onDone(false)；
+     * - 仓库层同样用手动记录守卫，自动计时产生的记录不会被删除；
+     * - 删除成功后若关联了任务，把该任务的已完成番茄数 -1（任务仓库用 MAX(0, …) 防止变成负数）；
+     * - 删除成功后今日概览、连续天数、近 7/30 天分布、任务进度都会随数据流自动刷新。
+     */
+    fun deleteManualRecord(session: FocusSession, onDone: (Boolean) -> Unit) {
+        if (_savingManual.value) return
+        if (!session.isManual) {
+            _messageRes.value = R.string.ui_manual_delete_not_allowed
+            onDone(false)
+            return
+        }
+        _savingManual.value = true
+        viewModelScope.launch {
+            val deleted = runCatching { sessionRepository.deleteManual(session.id) }
+            val ok = deleted.getOrNull() == true
+            if (ok) {
+                val taskId = session.taskId
+                if (taskId != null) {
+                    runCatching { taskRepository.incrementCompletedPomodoros(taskId, -1) }
+                        .onFailure { Log.w(TAG, "删除手动记录后关联任务番茄数 -1 失败: taskId=$taskId", it) }
+                }
+                _messageRes.value = R.string.ui_manual_deleted
+                _savingManual.value = false
+                onDone(true)
+            } else {
+                if (deleted.isFailure) {
+                    Log.w(TAG, "删除手动专注记录失败: id=${session.id}", deleted.exceptionOrNull())
+                }
+                _messageRes.value = R.string.ui_manual_delete_failed
+                _savingManual.value = false
+                onDone(false)
+            }
+        }
+    }
+
     private fun loadDetail(window: StatsDetailWindow) {
         detailJob?.cancel()
         detailJob = viewModelScope.launch {

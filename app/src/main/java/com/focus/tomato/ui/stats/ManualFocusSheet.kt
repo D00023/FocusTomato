@@ -25,11 +25,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +66,7 @@ import com.focus.tomato.domain.ManualFocusError
 import com.focus.tomato.domain.ManualFocusInput
 import com.focus.tomato.domain.ManualFocusRules
 import com.focus.tomato.domain.ManualFocusValidation
+import com.focus.tomato.domain.model.FocusSession
 import com.focus.tomato.domain.model.TaskItem
 import com.focus.tomato.ui.components.BrandCard
 import com.focus.tomato.ui.components.NumberStepperDialog
@@ -80,11 +83,16 @@ import java.time.ZoneOffset
 import kotlinx.coroutines.delay
 
 /**
- * 「手动添加专注记录」底部表单。
+ * 「手动添加专注记录」底部表单；传入 [editing] 时复用为「编辑专注记录」表单。
  *
  * 用户补记一段已经完成的专注：选择日期、开始时间、时长与可选任务。
  * 默认值是从「现在」往前推一个「单次专注」时长，打开即可直接保存。
  * 表单每秒用当前时间重新校验一次（不能填未来时间），校验不通过时展示原因并禁用保存按钮。
+ *
+ * 编辑模式（[editing] 非空，仅手动添加的记录可进入）：
+ * - 初始值由 [ManualFocusRules.toInput] 回填；
+ * - 保存仍走同一套校验，成功后保留原记录 id；
+ * - 传入 [onDeleteRequested] 时，底部额外显示「删除这条记录」入口，由调用方弹确认框后再删除。
  */
 @Composable
 fun ManualFocusSheet(
@@ -93,23 +101,31 @@ fun ManualFocusSheet(
     saving: Boolean,
     onSubmit: (ManualFocusInput, (Boolean) -> Unit) -> Unit,
     onDismiss: () -> Unit,
+    editing: FocusSession? = null,
+    onDeleteRequested: (() -> Unit)? = null,
 ) {
     val colors = FocusTheme.colors
     val zone = remember { ZoneId.systemDefault() }
     val nowAtOpen = remember { System.currentTimeMillis() }
-    val initialDuration = defaultDurationMinutes.coerceIn(
+    val isEditing = editing != null
+    val editingInput = remember { editing?.let { ManualFocusRules.toInput(it, zone) } }
+    val initialDuration = (editingInput?.durationMinutes ?: defaultDurationMinutes).coerceIn(
         ManualFocusRules.MIN_MINUTES,
         ManualFocusRules.MAX_MINUTES,
     )
     val (initialDate, initialStartMinute) = remember {
-        ManualFocusRules.defaultStart(nowAtOpen, zone, initialDuration)
+        if (editingInput != null) {
+            editingInput.date to editingInput.startMinuteOfDay
+        } else {
+            ManualFocusRules.defaultStart(nowAtOpen, zone, initialDuration)
+        }
     }
 
     var dateEpochDay by rememberSaveable { mutableStateOf(initialDate.toEpochDay()) }
     var startMinute by rememberSaveable { mutableStateOf(initialStartMinute) }
     var durationMinutes by rememberSaveable { mutableStateOf(initialDuration) }
-    var taskId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var taskTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var taskId by rememberSaveable { mutableStateOf(editingInput?.taskId) }
+    var taskTitle by rememberSaveable { mutableStateOf(editingInput?.taskTitle) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -147,7 +163,7 @@ fun ManualFocusSheet(
         formatTimeLabel(endedAt)
     }
     val summary = stringResource(
-        R.string.ui_manual_summary,
+        if (isEditing) R.string.ui_manual_edit_summary else R.string.ui_manual_summary,
         formatDateLabel(date),
         startClock,
         endText,
@@ -178,13 +194,17 @@ fun ManualFocusSheet(
                 .padding(bottom = 28.dp),
         ) {
             Text(
-                text = stringResource(R.string.ui_manual_title),
+                text = stringResource(
+                    if (isEditing) R.string.ui_manual_edit_title else R.string.ui_manual_title,
+                ),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.ui_manual_subtitle),
+                text = stringResource(
+                    if (isEditing) R.string.ui_manual_edit_subtitle else R.string.ui_manual_subtitle,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -261,7 +281,13 @@ fun ManualFocusSheet(
 
             Spacer(Modifier.height(16.dp))
             PrimaryPillButton(
-                text = stringResource(if (saving) R.string.ui_manual_saving else R.string.ui_manual_save),
+                text = stringResource(
+                    when {
+                        saving -> R.string.ui_manual_saving
+                        isEditing -> R.string.ui_manual_update
+                        else -> R.string.ui_manual_save
+                    },
+                ),
                 onClick = {
                     val current = validation
                     if (current is ManualFocusValidation.Valid && !saving) {
@@ -280,6 +306,26 @@ fun ManualFocusSheet(
                 enabled = validation is ManualFocusValidation.Valid && !saving,
                 icon = Icons.Rounded.Check,
             )
+            if (isEditing && onDeleteRequested != null) {
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    onClick = onDeleteRequested,
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                        disabledContentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.38f),
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.ui_manual_delete))
+                }
+            }
         }
     }
 

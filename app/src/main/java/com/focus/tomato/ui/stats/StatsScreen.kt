@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +39,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +59,7 @@ import com.focus.tomato.domain.model.FocusSession
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.StatsSummary
 import com.focus.tomato.ui.components.BrandCard
+import com.focus.tomato.ui.components.ConfirmDialog
 import com.focus.tomato.ui.components.EmptyState
 import com.focus.tomato.ui.components.FocusScreenBackground
 import com.focus.tomato.ui.components.PillBadge
@@ -96,6 +99,24 @@ fun StatsRoute(
     val savingManual by viewModel.savingManual.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showManualSheet by rememberSaveable { mutableStateOf(false) }
+    // 正在编辑的手动记录：null 表示当前打开的是「新增」表单。
+    var editingSession by remember { mutableStateOf<FocusSession?>(null) }
+    // 若从明细弹层进入编辑，记下原来的时间窗口，关闭表单后自动回到（已刷新的）明细。
+    var returnWindow by remember { mutableStateOf<StatsDetailWindow?>(null) }
+    // 等待二次确认删除的手动记录。
+    var pendingDelete by remember { mutableStateOf<FocusSession?>(null) }
+
+    val closeEditor: () -> Unit = {
+        showManualSheet = false
+        editingSession = null
+        val window = returnWindow
+        returnWindow = null
+        when (window) {
+            is StatsDetailWindow.Day -> viewModel.showDay(window.date)
+            is StatsDetailWindow.Hour -> viewModel.showHour(window.hour)
+            null -> Unit
+        }
+    }
 
     LaunchedEffect(messageRes) {
         val res = messageRes ?: return@LaunchedEffect
@@ -112,16 +133,60 @@ fun StatsRoute(
         onHourClick = viewModel::showHour,
         onDismissDetail = viewModel::dismissDetail,
         snackbarHostState = snackbarHostState,
-        onManualAddRequested = { showManualSheet = true },
+        onManualAddRequested = {
+            editingSession = null
+            returnWindow = null
+            showManualSheet = true
+        },
+        onManualEditRequested = { session, fromWindow ->
+            editingSession = session
+            returnWindow = fromWindow
+            showManualSheet = true
+            // 编辑表单与明细弹层不能叠在一起：先从明细返回，关闭表单后会重新打开它。
+            if (fromWindow != null) viewModel.dismissDetail()
+        },
     )
 
     if (showManualSheet) {
-        ManualFocusSheet(
-            defaultDurationMinutes = defaultFocusMinutes,
-            tasks = tasks,
-            saving = savingManual,
-            onSubmit = viewModel::submitManualRecord,
-            onDismiss = { showManualSheet = false },
+        val editing = editingSession
+        // 以记录 id 为 key：切换编辑对象时表单状态（日期、时长、任务）会重新初始化。
+        key(editing?.id) {
+            ManualFocusSheet(
+                defaultDurationMinutes = defaultFocusMinutes,
+                tasks = tasks,
+                saving = savingManual,
+                editing = editing,
+                onSubmit = { input, onDone ->
+                    val current = editingSession
+                    if (current != null) {
+                        viewModel.submitManualEdit(current, input, onDone)
+                    } else {
+                        viewModel.submitManualRecord(input, onDone)
+                    }
+                },
+                onDismiss = closeEditor,
+                onDeleteRequested = if (editing != null) {
+                    { pendingDelete = editing }
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
+    val deleting = pendingDelete
+    if (deleting != null) {
+        ConfirmDialog(
+            title = stringResource(R.string.ui_manual_delete_confirm_title),
+            message = stringResource(R.string.ui_manual_delete_confirm_message),
+            confirmText = stringResource(R.string.ui_action_delete),
+            onConfirm = {
+                viewModel.deleteManualRecord(deleting) { ok ->
+                    pendingDelete = null
+                    if (ok) closeEditor()
+                }
+            },
+            onDismiss = { pendingDelete = null },
         )
     }
 }
@@ -137,6 +202,7 @@ private fun StatsScreen(
     onDismissDetail: () -> Unit,
     snackbarHostState: SnackbarHostState,
     onManualAddRequested: () -> Unit,
+    onManualEditRequested: (FocusSession, StatsDetailWindow?) -> Unit,
 ) {
     val colors = FocusTheme.colors
     val hasData = stats.totalPomodoros > 0 ||
@@ -262,19 +328,35 @@ private fun StatsScreen(
                 }
 
                 if (recentSessions.isNotEmpty()) {
+                    val recent = recentSessions.take(10)
                     item(key = "recent-header") {
                         Column {
                             Spacer(Modifier.height(4.dp))
                             SectionHeader(
                                 title = stringResource(R.string.ui_stats_recent_title),
                             )
+                            if (recent.any { it.isManual }) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.ui_stats_manual_edit_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                     items(
-                        items = recentSessions.take(10),
+                        items = recent,
                         key = { session -> session.id },
                     ) { session ->
-                        RecentSessionRow(session = session)
+                        RecentSessionRow(
+                            session = session,
+                            onEditManual = if (session.isManual) {
+                                { onManualEditRequested(session, null) }
+                            } else {
+                                null
+                            },
+                        )
                     }
                 }
             }
@@ -316,7 +398,11 @@ private fun StatsScreen(
 
     val currentDetail = detail
     if (currentDetail != null) {
-        StatsDetailSheet(detail = currentDetail, onDismiss = onDismissDetail)
+        StatsDetailSheet(
+            detail = currentDetail,
+            onDismiss = onDismissDetail,
+            onEditManual = { session -> onManualEditRequested(session, currentDetail.window) },
+        )
     }
 }
 
@@ -436,7 +522,7 @@ private fun HourDistributionCard(stats: StatsSummary, onHourClick: (Int) -> Unit
 }
 
 @Composable
-private fun RecentSessionRow(session: FocusSession) {
+private fun RecentSessionRow(session: FocusSession, onEditManual: (() -> Unit)?) {
     val colors = FocusTheme.colors
     // 时长用 durationMs（真实专注时长）；跨天暂停过的会话用 wall 差会把暂停时间也算进去。
     val minutes = (session.durationMs / 60_000L).toInt().coerceAtLeast(1)
@@ -446,7 +532,7 @@ private fun RecentSessionRow(session: FocusSession) {
     } else {
         formatTimeLabel(session.startedAt)
     }
-    BrandCard(contentPadding = PaddingValues(14.dp)) {
+    BrandCard(onClick = onEditManual, contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -518,6 +604,15 @@ private fun RecentSessionRow(session: FocusSession) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
+            if (onEditManual != null) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.ui_cd_edit_manual_record),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -528,7 +623,11 @@ private fun RecentSessionRow(session: FocusSession) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatsDetailSheet(detail: StatsDetail, onDismiss: () -> Unit) {
+private fun StatsDetailSheet(
+    detail: StatsDetail,
+    onDismiss: () -> Unit,
+    onEditManual: (FocusSession) -> Unit,
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -572,9 +671,24 @@ private fun StatsDetailSheet(detail: StatsDetail, onDismiss: () -> Unit) {
                 )
             } else {
                 detail.sessions.forEach { session ->
-                    DetailSessionRow(session = session)
+                    DetailSessionRow(
+                        session = session,
+                        onEditManual = if (session.isManual) {
+                            { onEditManual(session) }
+                        } else {
+                            null
+                        },
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
+            }
+            if (detail.sessions.any { it.isManual }) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.ui_stats_manual_edit_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -597,7 +711,7 @@ private fun detailTitle(detail: StatsDetail): String = when (val window = detail
 }
 
 @Composable
-private fun DetailSessionRow(session: FocusSession) {
+private fun DetailSessionRow(session: FocusSession, onEditManual: (() -> Unit)?) {
     val colors = FocusTheme.colors
     val isFocus = session.phase == Phase.FOCUS
     val sessionEnd = session.endedAt.takeIf { it > session.startedAt } ?: session.startedAt
@@ -610,7 +724,7 @@ private fun DetailSessionRow(session: FocusSession) {
         formatTimeLabel(session.startedAt)
     }
     val endLabel = if (crossesDay) formatDateTimeLabel(sessionEnd) else formatTimeLabel(sessionEnd)
-    BrandCard(contentPadding = PaddingValues(14.dp)) {
+    BrandCard(onClick = onEditManual, contentPadding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -669,6 +783,15 @@ private fun DetailSessionRow(session: FocusSession) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
+            if (onEditManual != null) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = stringResource(R.string.ui_cd_edit_manual_record),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

@@ -59,6 +59,22 @@ interface SessionRepository {
 
     suspend fun insert(session: FocusSession): Long
 
+    /**
+     * 仅更新「手动添加」的专注记录（按 [FocusSession.id] 匹配，且库里该行必须是 planned_ms <= 0 的专注会话）。
+     *
+     * 计时产生的自动记录永远不会被改写；返回 true 表示确实更新了一条手动记录，
+     * false 表示目标不存在、不是手动记录或写入失败。更新成功后 [recentSessions] 与 [stats] 立即刷新。
+     */
+    suspend fun updateManual(session: FocusSession): Boolean
+
+    /**
+     * 仅删除「手动添加」的专注记录；自动计时产生的记录不受影响。
+     *
+     * 返回 true 表示确实删除了一条手动记录，false 表示目标不存在、不是手动记录或删除失败。
+     * 删除成功后 [recentSessions] 与 [stats] 立即刷新。
+     */
+    suspend fun deleteManual(id: Long): Boolean
+
     /** 今天自然完成的番茄数。 */
     suspend fun todayPomodoroCount(): Int
 

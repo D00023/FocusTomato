@@ -298,4 +298,137 @@ class ManualFocusRulesTest {
         // 额外确认带小数的时长换算（辅助函数仅供本测试文件使用）。
         assertEquals(1.0, validHours(60).hours(), 0.0)
     }
+
+    // ---------- v1.2.5：手动记录的编辑回填与保存 ----------
+
+    private fun manualSession(
+        id: Long = 42L,
+        date: LocalDate = yesterday,
+        startMinuteOfDay: Int = 21 * 60 + 20,
+        durationMinutes: Int = 25,
+        taskId: Long? = 7L,
+        taskTitle: String? = "Focus QA Task",
+    ): FocusSession {
+        val startedAt = epoch(date, startMinuteOfDay / 60, startMinuteOfDay % 60)
+        return FocusSession(
+            id = id,
+            taskId = taskId,
+            taskTitle = taskTitle,
+            phase = Phase.FOCUS,
+            startedAt = startedAt,
+            endedAt = startedAt + durationMinutes * 60_000L,
+            durationMs = durationMinutes * 60_000L,
+            plannedMs = 0L,
+            completed = true,
+        )
+    }
+
+    @Test
+    fun toInput_roundTripsManualSession() {
+        val original = manualSession()
+        val input = requireNotNull(ManualFocusRules.toInput(original, zone))
+        assertEquals(yesterday, input.date)
+        assertEquals(21 * 60 + 20, input.startMinuteOfDay)
+        assertEquals(25, input.durationMinutes)
+        assertEquals(7L, input.taskId)
+        assertEquals("Focus QA Task", input.taskTitle)
+    }
+
+    @Test
+    fun toInput_returnsNull_forTimedOrBreakSession() {
+        assertNull(ManualFocusRules.toInput(manualSession().copy(plannedMs = 25 * 60_000L), zone))
+        assertNull(ManualFocusRules.toInput(manualSession().copy(phase = Phase.SHORT_BREAK), zone))
+        assertNull(ManualFocusRules.toInput(manualSession().copy(plannedMs = 1L), zone))
+    }
+
+    @Test
+    fun toInput_normalizesLegacyNullTitleToNoTask() {
+        val input = requireNotNull(
+            ManualFocusRules.toInput(manualSession(taskId = null, taskTitle = "null"), zone),
+        )
+        assertNull(input.taskId)
+        assertNull(input.taskTitle)
+        val blank = requireNotNull(
+            ManualFocusRules.toInput(manualSession(taskId = null, taskTitle = "  "), zone),
+        )
+        assertNull(blank.taskTitle)
+    }
+
+    @Test
+    fun toInput_keepsStartDate_whenSessionCrossedMidnight() {
+        val original = manualSession(
+            date = yesterday,
+            startMinuteOfDay = 23 * 60 + 30,
+            durationMinutes = 90,
+        )
+        val input = requireNotNull(ManualFocusRules.toInput(original, zone))
+        assertEquals(yesterday, input.date)
+        assertEquals(23 * 60 + 30, input.startMinuteOfDay)
+        assertEquals(90, input.durationMinutes)
+        // 原样回填后再次保存仍然合法（结束于今天 01:00，早于 now 21:30）。
+        assertTrue(
+            ManualFocusRules.validate(now, zone, input.date, input.startMinuteOfDay, input.durationMinutes)
+                is ManualFocusValidation.Valid,
+        )
+    }
+
+    @Test
+    fun buildEditedManualSession_preservesIdAndAppliesChanges() {
+        val original = manualSession(id = 77L)
+        val input = ManualFocusInput(
+            date = today,
+            startMinuteOfDay = 20 * 60 + 10,
+            durationMinutes = 40,
+            taskId = 9L,
+            taskTitle = " 写周报 ",
+        )
+        val edited = requireNotNull(ManualFocusRules.buildEditedManualSession(now, zone, original, input))
+        assertEquals(77L, edited.id)
+        assertEquals(Phase.FOCUS, edited.phase)
+        assertTrue(edited.completed)
+        assertEquals(0L, edited.plannedMs)
+        assertTrue(edited.isManual)
+        assertEquals(epoch(today, 20, 10), edited.startedAt)
+        assertEquals(epoch(today, 20, 50), edited.endedAt)
+        assertEquals(40 * 60_000L, edited.durationMs)
+        assertEquals(9L, edited.taskId)
+        assertEquals("写周报", edited.taskTitle)
+    }
+
+    @Test
+    fun buildEditedManualSession_canRemoveTaskAssociation() {
+        val original = manualSession(id = 5L, taskId = 7L, taskTitle = "Focus QA Task")
+        val input = ManualFocusInput(today, 20 * 60, 30, taskId = null, taskTitle = null)
+        val edited = requireNotNull(ManualFocusRules.buildEditedManualSession(now, zone, original, input))
+        assertEquals(5L, edited.id)
+        assertNull(edited.taskId)
+        assertNull(edited.taskTitle)
+        assertTrue(edited.isManual)
+    }
+
+    @Test
+    fun buildEditedManualSession_returnsNull_forTimedOrBreakSession() {
+        val input = ManualFocusInput(today, 20 * 60, 25)
+        assertNull(
+            ManualFocusRules.buildEditedManualSession(
+                now, zone, manualSession().copy(plannedMs = 25 * 60_000L), input,
+            ),
+        )
+        assertNull(
+            ManualFocusRules.buildEditedManualSession(
+                now, zone, manualSession().copy(phase = Phase.LONG_BREAK), input,
+            ),
+        )
+    }
+
+    @Test
+    fun buildEditedManualSession_returnsNull_whenNewInputIsInvalid() {
+        val original = manualSession(id = 12L)
+        val endInFuture = ManualFocusInput(today, 21 * 60, 45)
+        assertNull(ManualFocusRules.buildEditedManualSession(now, zone, original, endInFuture))
+        val zeroDuration = ManualFocusInput(today, 20 * 60, 0)
+        assertNull(ManualFocusRules.buildEditedManualSession(now, zone, original, zeroDuration))
+        val futureDate = ManualFocusInput(today.plusDays(1), 9 * 60, 25)
+        assertNull(ManualFocusRules.buildEditedManualSession(now, zone, original, futureDate))
+    }
 }
