@@ -17,23 +17,35 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,11 +78,30 @@ fun StatsRoute(
     onStartFocus: () -> Unit,
 ) {
     val viewModel: StatsViewModel = viewModel(
-        factory = viewModelFactory { StatsViewModel(container.sessionRepository) },
+        factory = viewModelFactory {
+            StatsViewModel(
+                sessionRepository = container.sessionRepository,
+                taskRepository = container.taskRepository,
+                settingsRepository = container.settingsRepository,
+            )
+        },
     )
+    val context = LocalContext.current
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val recentSessions by viewModel.recentSessions.collectAsStateWithLifecycle()
     val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val defaultFocusMinutes by viewModel.defaultFocusMinutes.collectAsStateWithLifecycle()
+    val messageRes by viewModel.messageRes.collectAsStateWithLifecycle()
+    val savingManual by viewModel.savingManual.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showManualSheet by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(messageRes) {
+        val res = messageRes ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(context.getString(res))
+        viewModel.consumeMessage()
+    }
 
     StatsScreen(
         stats = stats,
@@ -80,7 +111,19 @@ fun StatsRoute(
         onDayClick = viewModel::showDay,
         onHourClick = viewModel::showHour,
         onDismissDetail = viewModel::dismissDetail,
+        snackbarHostState = snackbarHostState,
+        onManualAddRequested = { showManualSheet = true },
     )
+
+    if (showManualSheet) {
+        ManualFocusSheet(
+            defaultDurationMinutes = defaultFocusMinutes,
+            tasks = tasks,
+            saving = savingManual,
+            onSubmit = viewModel::submitManualRecord,
+            onDismiss = { showManualSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -92,6 +135,8 @@ private fun StatsScreen(
     onDayClick: (LocalDate) -> Unit,
     onHourClick: (Int) -> Unit,
     onDismissDetail: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onManualAddRequested: () -> Unit,
 ) {
     val colors = FocusTheme.colors
     val hasData = stats.totalPomodoros > 0 ||
@@ -234,6 +279,39 @@ private fun StatsScreen(
                 }
             }
         }
+
+        // 手动补记入口：无论是否有数据都常驻右下角，便于补录昨天或更早完成的专注。
+        ExtendedFloatingActionButton(
+            onClick = onManualAddRequested,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 22.dp, bottom = 20.dp),
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 6.dp,
+                pressedElevation = 10.dp,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.ui_manual_add),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 104.dp),
+        )
     }
 
     val currentDetail = detail
@@ -401,7 +479,8 @@ private fun RecentSessionRow(session: FocusSession) {
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = session.taskTitle?.takeIf { it.isNotBlank() }
+                    // v1.2.3 曾把 JSON null 读成字面量 "null"，这里一并按「未关联任务」展示。
+                    text = session.taskTitle?.takeIf { it.isNotBlank() && it != "null" }
                         ?: stringResource(R.string.ui_stats_no_task),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -422,18 +501,18 @@ private fun RecentSessionRow(session: FocusSession) {
             Spacer(Modifier.width(10.dp))
             PillBadge(
                 text = stringResource(
-                    if (session.completed) {
-                        R.string.ui_stats_session_completed
-                    } else {
-                        R.string.ui_stats_session_interrupted
+                    when {
+                        session.isManual -> R.string.ui_stats_session_manual
+                        session.completed -> R.string.ui_stats_session_completed
+                        else -> R.string.ui_stats_session_interrupted
                     },
                 ),
-                containerColor = if (session.completed) {
+                containerColor = if (session.completed && !session.isManual) {
                     colors.successContainer
                 } else {
                     colors.tintSurface
                 },
-                contentColor = if (session.completed) {
+                contentColor = if (session.completed && !session.isManual) {
                     colors.success
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -550,7 +629,7 @@ private fun DetailSessionRow(session: FocusSession) {
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = session.taskTitle?.takeIf { it.isNotBlank() }
+                    text = session.taskTitle?.takeIf { it.isNotBlank() && it != "null" }
                         ?: stringResource(R.string.ui_stats_no_task),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -574,6 +653,7 @@ private fun DetailSessionRow(session: FocusSession) {
                 text = stringResource(
                     when {
                         !isFocus -> R.string.ui_stats_detail_break
+                        session.isManual -> R.string.ui_stats_session_manual
                         session.completed -> R.string.ui_stats_session_completed
                         else -> R.string.ui_stats_session_interrupted
                     },

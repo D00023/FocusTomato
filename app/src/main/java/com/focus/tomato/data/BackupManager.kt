@@ -175,13 +175,13 @@ class BackupManager(
             autoStartBreaks = json.optBoolean(KEY_AUTO_START_BREAKS, defaults.autoStartBreaks),
             autoStartFocus = json.optBoolean(KEY_AUTO_START_FOCUS, defaults.autoStartFocus),
             soundEnabled = json.optBoolean(KEY_SOUND_ENABLED, defaults.soundEnabled),
-            soundId = json.optString(KEY_SOUND_ID, defaults.soundId),
+            soundId = json.optStringOrNull(KEY_SOUND_ID) ?: defaults.soundId,
             vibrationEnabled = json.optBoolean(KEY_VIBRATION_ENABLED, defaults.vibrationEnabled),
             keepScreenOn = json.optBoolean(KEY_KEEP_SCREEN_ON, defaults.keepScreenOn),
             dailyGoalPomodoros = json.optInt(KEY_DAILY_GOAL_POMODOROS, defaults.dailyGoalPomodoros),
-            goalMode = parseGoalMode(json.optString(KEY_GOAL_MODE)),
+            goalMode = parseGoalMode(json.optStringOrNull(KEY_GOAL_MODE)),
             dailyGoalMinutes = json.optInt(KEY_DAILY_GOAL_MINUTES, defaults.dailyGoalMinutes),
-            themeMode = parseThemeMode(json.optString(KEY_THEME_MODE)),
+            themeMode = parseThemeMode(json.optStringOrNull(KEY_THEME_MODE)),
             dynamicColor = json.optBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
         )
         return SettingsClamp.apply(settings)
@@ -193,7 +193,7 @@ class BackupManager(
         var skipped = 0
         for (index in 0 until json.length()) {
             val obj = json.optJSONObject(index)
-            val title = obj?.optString(KEY_TITLE)?.trim().orEmpty()
+            val title = obj?.optStringOrNull(KEY_TITLE)?.trim().orEmpty()
             if (obj == null || title.isEmpty()) {
                 skipped++
                 continue
@@ -207,7 +207,7 @@ class BackupManager(
             items += TaskItem(
                 id = id,
                 title = title,
-                note = obj.optString(KEY_NOTE, ""),
+                note = obj.optStringOrNull(KEY_NOTE) ?: "",
                 estimatedPomodoros = obj.optInt(KEY_ESTIMATED_POMODOROS, 1),
                 completedPomodoros = obj.optInt(KEY_COMPLETED_POMODOROS, 0),
                 isDone = obj.optBoolean(KEY_IS_DONE, false),
@@ -231,11 +231,11 @@ class BackupManager(
                 skipped++
                 continue
             }
-            val rawPhase = obj.optString(KEY_PHASE)
+            val rawPhase = obj.optStringOrNull(KEY_PHASE).orEmpty()
             items += FocusSession(
                 id = id,
                 taskId = obj.optLongOrNull(KEY_TASK_ID),
-                taskTitle = obj.optString(KEY_TASK_TITLE, "").takeIf { it.isNotEmpty() },
+                taskTitle = obj.optStringOrNull(KEY_TASK_TITLE),
                 phase = Phase.entries.firstOrNull { it.name == rawPhase } ?: Phase.FOCUS,
                 startedAt = startedAt,
                 endedAt = endedAt,
@@ -247,10 +247,10 @@ class BackupManager(
         return ParsedItems(items, skipped)
     }
 
-    private fun parseThemeMode(raw: String): ThemeMode =
+    private fun parseThemeMode(raw: String?): ThemeMode =
         ThemeMode.entries.firstOrNull { it.name == raw } ?: ThemeMode.SYSTEM
 
-    private fun parseGoalMode(raw: String): DailyGoalMode =
+    private fun parseGoalMode(raw: String?): DailyGoalMode =
         DailyGoalMode.entries.firstOrNull { it.name == raw } ?: DailyGoalMode.POMODORO
 
     private fun appVersionName(): String = runCatching {
@@ -369,4 +369,15 @@ private fun FocusSession.toJson(): JSONObject = JSONObject().apply {
 private fun JSONObject.optLongOrNull(key: String): Long? {
     if (!has(key) || isNull(key)) return null
     return optLong(key, 0L)
+}
+
+/**
+ * 读取可空字符串：字段缺失、为 JSON null 或空串时返回 null。
+ *
+ * 不能用 `optString(key, fallback)` 处理可空字段：Android 的 org.json 会把
+ * `JSONObject.NULL` 转成字面量字符串 "null"，导入后界面上就会出现名为 "null" 的任务。
+ */
+private fun JSONObject.optStringOrNull(key: String): String? {
+    if (!has(key) || isNull(key)) return null
+    return optString(key).takeIf { it.isNotEmpty() }
 }

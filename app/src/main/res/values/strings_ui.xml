@@ -306,4 +306,37 @@
     <string name="ui_stats_detail_break">休息</string>
     <string name="ui_stats_detail_close">关闭</string>
 
+    <!-- ============ 手动补记专注（v1.2.4） ============ -->
+    <string name="ui_manual_add">手动添加</string>
+    <string name="ui_cd_manual_add">手动添加专注记录</string>
+    <string name="ui_stats_session_manual">手动添加</string>
+    <string name="ui_manual_title">手动添加专注记录</string>
+    <string name="ui_manual_subtitle">补记一段已完成的专注，将按所选日期计入统计</string>
+    <string name="ui_manual_field_date">日期</string>
+    <string name="ui_manual_field_start">开始时间</string>
+    <string name="ui_manual_field_duration">专注时长</string>
+    <string name="ui_manual_field_task">关联任务（可选）</string>
+    <string name="ui_manual_summary">将记录：%1$s %2$s – %3$s · %4$d 分钟</string>
+    <string name="ui_manual_date_today">今天</string>
+    <string name="ui_manual_date_yesterday">昨天</string>
+    <string name="ui_manual_task_none">不关联任务</string>
+    <string name="ui_manual_duration_value">%1$d 分钟</string>
+    <string name="ui_manual_saving">保存中…</string>
+    <string name="ui_manual_save">保存记录</string>
+    <string name="ui_manual_error_duration">专注时长需在 1–600 分钟之间</string>
+    <string name="ui_manual_error_start">开始时间无效，请重新选择</string>
+    <string name="ui_manual_error_future_date">不能选择未来的日期</string>
+    <string name="ui_manual_error_end_future">结束时间不能晚于当前时间，请调整开始时间或时长</string>
+    <string name="ui_manual_time_title">选择开始时间</string>
+    <string name="ui_manual_time_hint">点击 + / − 调整小时和分钟（24 小时制）</string>
+    <string name="ui_cd_time_hour_up">小时加一</string>
+    <string name="ui_cd_time_hour_down">小时减一</string>
+    <string name="ui_cd_time_minute_up">分钟加一</string>
+    <string name="ui_cd_time_minute_down">分钟减一</string>
+    <string name="ui_manual_task_picker_title">选择关联任务</string>
+    <string name="ui_manual_task_picker_subtitle">可选。关联后，该任务会额外增加 1 个已完成番茄。</string>
+    <string name="ui_manual_task_empty">还没有任务，可到任务页新建</string>
+    <string name="ui_manual_saved">已添加专注记录</string>
+    <string name="ui_manual_save_failed">添加失败，请重试</string>
+
 </resources>

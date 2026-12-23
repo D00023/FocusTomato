@@ -153,10 +153,20 @@ data class FocusSession(
     val endedAt: Long,
     /** 实际专注毫秒数（暂停时间不计）。 */
     val durationMs: Long,
-    /** 计划时长。 */
+    /** 计划时长。手动补记的专注记录没有计划时长，约定为 0。 */
     val plannedMs: Long,
     val completed: Boolean,
-)
+) {
+    /**
+     * 是否为「手动添加」的专注记录。
+     *
+     * 手动记录固定为 FOCUS + completed=true，并用 `plannedMs == 0` 作为标记
+     * （计时产生的会话 plannedMs 恒大于 0）。这样无需修改数据库结构，
+     * 旧版本也能照常读取、统计、导出与导入这些记录。
+     */
+    val isManual: Boolean
+        get() = phase == Phase.FOCUS && plannedMs <= 0L
+}
 
 /** 单日统计。 */
 data class DayStat(
