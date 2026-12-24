@@ -199,6 +199,18 @@ data class FocusTomatoColors(
     val successContainer: Color,
     /** 非破坏性的强调底色（图标底板等）。 */
     val tintSurface: Color,
+    /** 统计页「总专注时长」主卡渐变（起始 / 中间 / 结束）。 */
+    val heroGradientStart: Color,
+    val heroGradientMid: Color,
+    val heroGradientEnd: Color,
+    /** 主卡渐变上的前景色。 */
+    val onHero: Color,
+    /** 金杏色强调（专注分钟等指标）。 */
+    val amber: Color,
+    val amberContainer: Color,
+    /** 页面背景的暖色 / 杏色光晕。 */
+    val ambientGlowWarm: Color,
+    val ambientGlowGold: Color,
 )
 
 /** 浅色品牌 token。 */
@@ -226,6 +238,14 @@ val LightFocusTomatoColors = FocusTomatoColors(
     success = Color(0xFF3F8F63),
     successContainer = Color(0xFFD8EFE1),
     tintSurface = Color(0xFFFFEDE6),
+    heroGradientStart = Color(0xFFE8553E),
+    heroGradientMid = Color(0xFFF2704A),
+    heroGradientEnd = Color(0xFFFF9C5E),
+    onHero = Color(0xFFFFFFFF),
+    amber = Color(0xFFB26A00),
+    amberContainer = Color(0xFFFFEDC9),
+    ambientGlowWarm = Color(0xFFFFD8C7),
+    ambientGlowGold = Color(0xFFFFE3BF),
 )
 
 /** 深色品牌 token。 */
@@ -253,4 +273,12 @@ val DarkFocusTomatoColors = FocusTomatoColors(
     success = Color(0xFF7FD1A0),
     successContainer = Color(0xFF1E3A2A),
     tintSurface = Color(0xFF2A211E),
+    heroGradientStart = Color(0xFF8F3724),
+    heroGradientMid = Color(0xFFB2482E),
+    heroGradientEnd = Color(0xFFD4693C),
+    onHero = Color(0xFFFFF3EC),
+    amber = Color(0xFFFFC46B),
+    amberContainer = Color(0xFF46311A),
+    ambientGlowWarm = Color(0x33FF7A5C),
+    ambientGlowGold = Color(0x14FFC46B),
 )

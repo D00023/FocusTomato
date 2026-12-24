@@ -2,18 +2,23 @@ package com.focus.tomato.ui.stats
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,17 +33,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.focus.tomato.R
 import com.focus.tomato.domain.model.DayStat
 import com.focus.tomato.domain.model.HourStat
 import com.focus.tomato.ui.theme.FocusTheme
+import com.focus.tomato.ui.theme.PillShape
 import java.time.LocalDate
 
 /**
- * 近 7 天柱状图：Canvas 画柱体（渐变 + 轨道），星期标签用 Compose 排版。
- * 点击某一根柱子会回调对应日期的 [onDayClick]（用于查看当天明细）。
+ * 近 7 天柱状图：每天一个可点击的整列（数值 + 轨道柱 + 星期），
+ * 今天用品牌色高亮，数值直接标在柱子上方，便于一眼读出每天专注了多少分钟。
+ * 点击任意一列会回调对应日期（用于查看当天明细）。
  */
 @Composable
 fun WeekBarChart(
@@ -49,70 +56,72 @@ fun WeekBarChart(
     val colors = FocusTheme.colors
     val data = remember(days) { days.takeLast(7) }
     val maxMinutes = remember(data) { data.maxOfOrNull { it.focusMinutes }?.coerceAtLeast(1) ?: 1 }
-    val strong = colors.barStrong
-    val soft = colors.barSoft
-    val track = colors.ringTrack
+    val primary = MaterialTheme.colorScheme.primary
+    val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(132.dp)
-                .pointerInput(data) {
-                    detectTapGestures { offset ->
-                        if (data.isNotEmpty()) {
-                            val slot = size.width / data.size.toFloat()
-                            val index = (offset.x / slot).toInt().coerceIn(0, data.lastIndex)
-                            onDayClick(data[index].date)
-                        }
-                    }
-                },
-        ) {
-            if (data.isEmpty()) return@Canvas
-            val slot = size.width / data.size
-            val barWidth = slot * 0.46f
-            data.forEachIndexed { index, day ->
-                val left = slot * index + (slot - barWidth) / 2f
-                val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
-                drawRoundRect(
-                    color = track,
-                    topLeft = Offset(left, 0f),
-                    size = Size(barWidth, size.height),
-                    cornerRadius = radius,
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        data.forEachIndexed { index, day ->
+            val isToday = index == data.lastIndex
+            val hasFocus = day.focusMinutes > 0
+            val ratio = if (!hasFocus) 0f else (day.focusMinutes.toFloat() / maxMinutes).coerceIn(0.10f, 1f)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onDayClick(day.date) },
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = day.focusMinutes.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when {
+                        isToday && hasFocus -> primary
+                        hasFocus -> onSurfaceVariant
+                        else -> onSurfaceVariant.copy(alpha = 0.45f)
+                    },
+                    maxLines = 1,
                 )
-                if (day.focusMinutes > 0) {
-                    val ratio = (day.focusMinutes.toFloat() / maxMinutes).coerceIn(0.08f, 1f)
-                    val barHeight = size.height * ratio
-                    val top = size.height - barHeight
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(strong, soft),
-                            startY = top,
-                            endY = size.height,
-                        ),
-                        topLeft = Offset(left, top),
-                        size = Size(barWidth, barHeight),
-                        cornerRadius = radius,
-                    )
-                } else {
-                    // 0 值：底部留一个空心提示点
-                    drawCircle(
-                        color = track,
-                        radius = barWidth * 0.3f,
-                        center = Offset(left + barWidth / 2f, size.height - barWidth * 0.3f),
-                    )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .height(118.dp)
+                        .width(24.dp)
+                        .clip(PillShape)
+                        .background(colors.ringTrack),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    if (hasFocus) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(ratio)
+                                .clip(PillShape)
+                                .background(Brush.verticalGradient(listOf(colors.barStrong, colors.barSoft))),
+                        )
+                    } else {
+                        // 0 值：底部留一个小圆点，表示当天没有专注记录。
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = 6.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(onSurfaceVariant.copy(alpha = 0.32f)),
+                        )
+                    }
                 }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            data.forEach { day ->
+                Spacer(Modifier.height(7.dp))
                 Text(
                     text = weekdayShortLabel(day.date.dayOfWeek.value),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
+                    color = if (isToday) primary else onSurfaceVariant,
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
                 )
             }
         }
@@ -120,8 +129,8 @@ fun WeekBarChart(
 }
 
 /**
- * 近 30 天热力矩阵：10 列 × 3 行方格，颜色按当天专注分钟相对最大值分 4 档。
- * 点击某一格会回调对应日期（用于查看当天明细）。
+ * 近 30 天热力矩阵：10 列 × 3 行圆角方格，颜色按当天专注分钟相对最大值分 4 档。
+ * 今天的格子带品牌色描边；点击某一格会回调对应日期（用于查看当天明细）。
  */
 @Composable
 fun MonthHeatmap(
@@ -133,23 +142,35 @@ fun MonthHeatmap(
     val data = remember(days) { days.takeLast(30) }
     val maxMinutes = remember(data) { data.maxOfOrNull { it.focusMinutes }?.coerceAtLeast(1) ?: 1 }
     val emptyColor = colors.ringTrack
+    val shape = RoundedCornerShape(8.dp)
+    val todayRing = MaterialTheme.colorScheme.primary.copy(alpha = 0.70f)
 
     Column(modifier = modifier.fillMaxWidth()) {
-        data.chunked(10).forEachIndexed { rowIndex, row ->
-            if (rowIndex > 0) Spacer(Modifier.height(5.dp))
+        val rows = remember(data) { data.chunked(10) }
+        val lastIndex = data.lastIndex
+        rows.forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                row.forEach { day ->
+                row.forEachIndexed { columnIndex, day ->
                     val level = heatLevelOf(day.focusMinutes, maxMinutes)
                     val cellColor = if (level == 0) emptyColor else colors.heatLevels[level]
+                    val isToday = rowIndex * 10 + columnIndex == lastIndex
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(shape)
                             .background(cellColor)
+                            .then(
+                                if (isToday) {
+                                    Modifier.border(1.5.dp, todayRing, shape)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .clickable { onDayClick(day.date) },
                     )
                 }
@@ -171,7 +192,7 @@ fun MonthHeatmap(
                     Box(
                         modifier = Modifier
                             .size(14.dp)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(color),
                     )
                 }
@@ -222,7 +243,7 @@ fun HourDistributionChart(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(84.dp)
+                .height(96.dp)
                 .pointerInput(data) {
                     detectTapGestures { offset ->
                         val slot = size.width / 24f
@@ -232,7 +253,7 @@ fun HourDistributionChart(
                 },
         ) {
             val slot = size.width / 24f
-            val barWidth = slot * 0.56f
+            val barWidth = slot * 0.52f
             data.forEachIndexed { index, hour ->
                 val left = slot * index + (slot - barWidth) / 2f
                 val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
@@ -306,4 +327,3 @@ private fun weekdayShortLabel(dayOfWeek: Int): String {
     }
     return stringResource(res)
 }
-

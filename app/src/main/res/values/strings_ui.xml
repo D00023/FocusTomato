@@ -159,8 +159,8 @@
     <string name="ui_stats_heat_more">多</string>
     <string name="ui_stats_hour_title">24 小时分布</string>
     <string name="ui_stats_hour_subtitle">今天的专注时段分布</string>
-    <string name="ui_stats_hour_peak">最专注时段 %1$s</string>
-    <string name="ui_stats_hour_empty">今天还没有专注记录</string>
+    <string name="ui_stats_hour_peak">峰值 %1$s</string>
+    <string name="ui_stats_hour_empty">今日暂无专注</string>
     <string name="ui_stats_recent_title">最近专注</string>
     <string name="ui_stats_recent_empty">暂无专注记录</string>
     <string name="ui_stats_empty_title">还没有专注记录</string>
@@ -169,7 +169,6 @@
     <string name="ui_stats_minutes_value">%1$d 分钟</string>
     <string name="ui_stats_minutes_short">%1$d 分</string>
     <string name="ui_stats_avg_daily">日均 %1$d 分钟</string>
-    <string name="ui_stats_total_focus">累计专注 %1$d 分钟</string>
     <string name="ui_stats_total_pomodoros">累计 %1$d 个番茄</string>
     <string name="ui_stats_active_days">%1$d 天有专注</string>
     <string name="ui_stats_session_completed">已完成</string>
@@ -182,8 +181,8 @@
     <string name="ui_stats_hour_tick_2">12时</string>
     <string name="ui_stats_hour_tick_3">18时</string>
     <string name="ui_stats_hour_tick_4">24时</string>
-    <string name="ui_stats_month_total">近 30 天 %1$d 个番茄</string>
-    <string name="ui_stats_week_total">近 7 天 %1$d 个番茄</string>
+    <string name="ui_stats_month_total">%1$d 个番茄</string>
+    <string name="ui_stats_week_total">%1$d 个番茄</string>
     <string name="ui_stats_date_range">%1$s — %2$s</string>
     <string name="ui_stats_session_meta">%1$s · %2$d 分钟</string>
 
@@ -355,5 +354,15 @@
     <string name="ui_manual_deleted">已删除专注记录</string>
     <string name="ui_manual_delete_failed">删除失败，请重试</string>
     <string name="ui_manual_delete_not_allowed">仅手动添加的记录可以删除</string>
+
+    <!-- v1.2.6：统计页总专注时长与视觉升级 -->
+    <string name="ui_stats_total_focus_title">总专注时长</string>
+    <string name="ui_stats_total_focus_all_time">全部时间</string>
+    <string name="ui_stats_total_focus_hours">%1$d 小时</string>
+    <string name="ui_stats_total_focus_hours_minutes">%1$d 小时 %2$d 分钟</string>
+    <string name="ui_stats_total_focus_minutes">%1$d 分钟</string>
+    <string name="ui_stats_total_focus_breakdown">累计 %1$d 分钟 · %2$d 个番茄 · %3$d 天有专注</string>
+    <string name="ui_stats_total_focus_empty_hint">完成第一个番茄，开始积累你的总专注时长</string>
+    <string name="ui_stats_best_streak">最佳连续 %1$d 天</string>
 
 </resources>

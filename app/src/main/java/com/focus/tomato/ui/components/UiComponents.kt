@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,19 +66,48 @@ fun FocusScreenBackground(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = FocusTheme.colors
-    val tint = if (colors.isDark) colors.tintSurface.copy(alpha = 0.65f) else colors.tintSurface
+    val base = MaterialTheme.colorScheme.background
+    val warmGlow = colors.ambientGlowWarm
+    val goldGlow = colors.ambientGlowGold
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to tint,
-                        0.42f to MaterialTheme.colorScheme.background,
-                        1f to MaterialTheme.colorScheme.background,
+            .drawBehind {
+                // 顶部暖色渐隐打底，保留品牌暖调。
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to colors.tintSurface,
+                            0.42f to base,
+                            1f to base,
+                        ),
                     ),
-                ),
-            ),
+                )
+                // 右上角柔和番茄暖光。
+                val topRadius = size.width * 0.95f
+                val topCenter = Offset(size.width * 0.95f, -size.height * 0.02f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(warmGlow, Color.Transparent),
+                        center = topCenter,
+                        radius = topRadius,
+                    ),
+                    radius = topRadius,
+                    center = topCenter,
+                )
+                // 左下角淡淡的杏色光晕，平衡页面重心。
+                val bottomRadius = size.width * 0.85f
+                val bottomCenter = Offset(size.width * 0.05f, size.height * 0.92f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(goldGlow, Color.Transparent),
+                        center = bottomCenter,
+                        radius = bottomRadius,
+                    ),
+                    radius = bottomRadius,
+                    center = bottomCenter,
+                )
+            },
     ) {
         content()
     }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
@@ -192,37 +191,28 @@ private fun FocusNavItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = FocusTheme.colors
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         modifier = modifier
+            .padding(horizontal = 2.dp)
             .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) colors.tintSurface else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(if (selected) colors.tintSurface else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = item.icon,
-                contentDescription = stringResource(item.labelRes),
-                tint = contentColor,
-                modifier = Modifier.size(21.dp),
-            )
-        }
+        Icon(
+            imageVector = item.icon,
+            contentDescription = stringResource(item.labelRes),
+            tint = contentColor,
+            modifier = Modifier.size(22.dp),
+        )
         Spacer(Modifier.height(3.dp))
         Text(
             text = stringResource(item.labelRes),
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
         )
     }
 }
