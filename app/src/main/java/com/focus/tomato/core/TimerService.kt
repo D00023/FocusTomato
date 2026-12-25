@@ -17,17 +17,24 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import com.focus.tomato.MainActivity
 import com.focus.tomato.R
+import com.focus.tomato.TomatoApp
+import com.focus.tomato.domain.FloatingOrbPolicy
 import com.focus.tomato.domain.Timer
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
 import com.focus.tomato.domain.model.formatClock
+import com.focus.tomato.overlay.FloatingOrbOverlay
+import com.focus.tomato.overlay.OrbAction
+import com.focus.tomato.ui.util.hasOverlayPermission
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -40,15 +47,24 @@ import kotlinx.coroutines.launch
  * - 通知：低优先级常驻 + 进度条 + 暂停/继续/跳过/停止动作，前台服务类型在 API 34+ 必须是
  *   specialUse（Manifest 已声明并附 subtype 说明）；
  * - 通知权限被拒（Android 13+）或厂商限制时只降级、不崩溃。
+ * - 倒计时圆球（v1.2.8）：圆球不再使用独立的前台服务，而是由本服务在「计时进行中
+ *   （RUNNING / PAUSED）、App 在后台、用户开启开关且已授予悬浮窗权限」时显示；
+ *   待机（IDLE）时服务本来就会停止，因此不会留下任何浮窗服务、通知或悬浮层。
+ *   圆球和通知都只按秒刷新：RUNNING 时 200ms 的 tick 不会造成 5 次/秒的重复更新。
  */
 class TimerService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var observeJob: Job? = null
+    private var orbJob: Job? = null
     private var observing = false
     private var foregroundStarted = false
     private var lastSignature: String? = null
+
+    private var orbOverlay: FloatingOrbOverlay? = null
+    private var orbShown = false
+    private var lastOrbRenderKey: String? = null
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var wakeLockPhase: Phase? = null
@@ -74,6 +90,10 @@ class TimerService : Service() {
         observing = false
         observeJob?.cancel()
         observeJob = null
+        orbJob?.cancel()
+        orbJob = null
+        hideOrb()
+        orbOverlay = null
         releaseWakeLock()
         foregroundStarted = false
         scope.cancel()
@@ -106,11 +126,29 @@ class TimerService : Service() {
             (timer as? TimerManager)?.awaitReady()
             timer.state.collect { state -> onTimerState(state) }
         }
+        val app = application as? TomatoApp ?: return
+        orbJob = scope.launch {
+            (timer as? TimerManager)?.awaitReady()
+            combine(
+                timer.state,
+                app.appInForeground,
+                app.container.settingsRepository.settings,
+            ) { state, appInForeground, settings ->
+                OrbUiSnapshot(
+                    state = state,
+                    appInForeground = appInForeground,
+                    enabled = settings.floatingOrbEnabled,
+                )
+            }
+                .distinctUntilChanged()
+                .collect { snapshot -> onOrbSnapshot(snapshot) }
+        }
     }
 
     private fun onTimerState(state: TimerUiState) {
         if (state.isIdle) {
             releaseWakeLock()
+            hideOrb()
             stopSelfSafely()
             return
         }
@@ -124,6 +162,76 @@ class TimerService : Service() {
             lastSignature = signature
             enterForeground(state)
         }
+    }
+
+    // ------------------------------------------------------------ 倒计时圆球（v1.2.8）
+
+    private data class OrbUiSnapshot(
+        val state: TimerUiState,
+        val appInForeground: Boolean,
+        val enabled: Boolean,
+    )
+
+    /**
+     * 圆球显示判定与节流刷新。
+     *
+     * 只在计时会话活动（RUNNING / PAUSED）、App 在后台、用户开启开关且已授权时显示；
+     * 其余情况（包括待机 IDLE、回到 App 前台、关闭开关、撤销权限）立即移除窗口。
+     * 运行中计时状态每 200ms 更新一次，但只有秒级签名 [FloatingOrbPolicy.orbRenderKey]
+     * 变化时才调用 `updateState`，因此圆球最多每秒刷新一次。
+     */
+    private fun onOrbSnapshot(snapshot: OrbUiSnapshot) {
+        val granted = runCatching { hasOverlayPermission() }.getOrDefault(false)
+        val shouldShow = FloatingOrbPolicy.shouldShowOverlay(
+            enabled = snapshot.enabled,
+            overlayGranted = granted,
+            appInForeground = snapshot.appInForeground,
+            status = snapshot.state.status,
+        )
+        if (!shouldShow) {
+            hideOrb()
+            return
+        }
+        val overlay = orbOverlay ?: FloatingOrbOverlay(this) { action -> handleOrbAction(action) }
+            .also { orbOverlay = it }
+        val key = FloatingOrbPolicy.orbRenderKey(snapshot.state)
+        if (!orbShown) {
+            if (overlay.show(snapshot.state)) {
+                orbShown = true
+                lastOrbRenderKey = key
+            }
+        } else if (key != lastOrbRenderKey) {
+            lastOrbRenderKey = key
+            overlay.updateState(snapshot.state)
+        }
+    }
+
+    private fun hideOrb() {
+        orbOverlay?.hide()
+        orbShown = false
+        lastOrbRenderKey = null
+    }
+
+    private fun handleOrbAction(action: OrbAction) {
+        val timer = resolveTimer() ?: return
+        when (action) {
+            OrbAction.TOGGLE_PAUSE -> when (timer.state.value.status) {
+                TimerStatus.IDLE -> timer.start()
+                TimerStatus.RUNNING -> timer.pause()
+                TimerStatus.PAUSED -> timer.resume()
+            }
+
+            OrbAction.SKIP -> timer.skip()
+            OrbAction.STOP -> timer.stop()
+            OrbAction.OPEN_APP -> openApp()
+        }
+    }
+
+    private fun openApp() {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(launchIntent) }
+            .onFailure { Log.w(TAG, "从浮窗打开 App 失败", it) }
     }
 
     /** 秒级签名：只有秒数/阶段/状态/任务/周期变化才重发通知，避免每 200ms 刷新。 */
@@ -149,6 +257,9 @@ class TimerService : Service() {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(channel)
+        // v1.2.8：v1.2.7 曾为独立的浮窗前台服务创建过单独的「倒计时圆球」通知频道；
+        // 圆球并入本服务后不再需要它，升级时顺手清理，避免设置里留下一个永不使用的通知类别。
+        runCatching { manager.deleteNotificationChannel(LEGACY_FLOATING_CHANNEL_ID) }
     }
 
     private fun enterForeground(state: TimerUiState) {
@@ -363,6 +474,7 @@ class TimerService : Service() {
 
         const val CHANNEL_ID_TIMER = "timer_ongoing"
         const val NOTIFICATION_ID = 1001
+        private const val LEGACY_FLOATING_CHANNEL_ID = "floating_orb"
 
         private const val WAKE_LOCK_TAG = "FocusTomato::PomodoroTimer"
         private const val WAKE_LOCK_GRACE_MS = 120_000L

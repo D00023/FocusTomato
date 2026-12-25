@@ -155,7 +155,8 @@ class TimerManager(
                 if (completion != null) {
                     // 自然完成后引擎可能已按 autoStart 规则自动开始下一阶段
                     syncForegroundService()
-                } else if (engine.state.status == TimerStatus.RUNNING) {
+                } else if (engine.state.status != TimerStatus.IDLE) {
+                    // RUNNING / PAUSED 都保持计时前台服务（暂停时圆球仍可在后台显示与控制）。
                     syncForegroundService()
                 }
             }
@@ -238,8 +239,9 @@ class TimerManager(
             publish()
             persistSnapshot(blocking = true, pending = null)
 
-            // 6) 恢复出来的 RUNNING 状态要重新拉起前台服务（由 Activity 冷启动时允许）。
-            if (engine.state.status == TimerStatus.RUNNING) {
+            // 6) 恢复出来的 RUNNING / PAUSED 状态要重新拉起前台服务（由 Activity 冷启动时允许）。
+            //    暂停也保持前台服务，这样待机圆球不会出现、暂停中的圆球也能在后台显示并继续。
+            if (engine.state.status != TimerStatus.IDLE) {
                 syncForegroundService()
             }
         } catch (t: Throwable) {
@@ -462,9 +464,13 @@ class TimerManager(
 
     // ------------------------------------------------------------ 前台服务
 
-    /** RUNNING 时确保前台服务存活（锁屏后计时继续、通知常驻）。 */
+    /**
+     * 计时会话活动（RUNNING / PAUSED）时确保计时前台服务存活：锁屏后计时继续、计时通知常驻，
+     * 并且后台倒计时圆球也由该服务承载（v1.2.8 起不再单独启动浮窗服务）。IDLE 时返回，
+     * 服务会在观察到 IDLE 后自行移除通知并停止。
+     */
     private fun syncForegroundService() {
-        if (engine.state.status != TimerStatus.RUNNING) return
+        if (engine.state.status == TimerStatus.IDLE) return
         val intent = Intent(appContext, TimerService::class.java)
         try {
             if (TimerService.isRunning) {

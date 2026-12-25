@@ -1,56 +1,79 @@
-番茄专注 FocusTomato v1.2.7
+番茄专注 FocusTomato v1.2.8
 ===========================
 
 包名        : com.focus.tomato
-版本        : versionName 1.2.7 / versionCode 10
-系统要求    : Android 8.0 (API 26) 及以上
-文件        : FocusTomato-v1.2.7.apk（历史版本：v1.2.0 / v1.2.1 / v1.2.2 / v1.2.3 / v1.2.4 / v1.2.5 / v1.2.6）
-大小        : 2326591 字节
-SHA-256     : A60B08F842DF767B0F51B06698453B05F8FCA2DE15BBF7FFDA56347D39BBF21B
-签名        : Android Debug 证书（可安装调试，不可上架；正式发布请配置 keystore.properties 后重打包）
+版本        : versionName 1.2.8 / versionCode 11
+系统要求    : Android 8.0 (API 26) 及以上（minSdk 26 / targetSdk 35 / compileSdk 35）
+文件        : FocusTomato-v1.2.8.apk（历史版本：v1.2.0 / v1.2.1 / v1.2.2 / v1.2.3 / v1.2.4 / v1.2.5 / v1.2.6 / v1.2.7）
+大小        : 2322679 字节
+SHA-256     : 72E6109C047CF353872BF550E75910BD7918010555E43A769EBAF45FDB9C52E5
+签名        : Android Debug 证书（APK Signature Scheme v2 通过；可安装调试，不可上架；正式发布请配置 keystore.properties 后重打包）
 
 安装
 ----
-adb install -r FocusTomato-v1.2.7.apk
+adb install -r FocusTomato-v1.2.8.apk
 或在手机上直接打开 APK 安装（需允许安装未知来源应用）。
-升级安装（-r）会保留原有数据与设置。
+升级安装（-r）会保留原有数据与设置（从 v1.2.7 / versionCode 10 覆盖升级到 v1.2.8 / versionCode 11 已实测，历史数据保留）。
 
-v1.2.7 更新内容（常驻倒计时圆球 + 构建期可插拔专属版）
---------------------------------------------------
-- 新增「常驻倒计时圆球」：设置 → 新增「浮窗」分组，打开「常驻倒计时圆球」
-  开关并授予「显示在其他应用上层」权限后，切到其他应用或回到桌面时，
-  屏幕边缘会出现可拖动的番茄红橙圆球（约 88 dp，带进度环与「专注 /
-  短休息 / 长休息 + 剩余 mm:ss」）；应用在前台时不显示，回到本应用
-  自动收起。未授权时点开关会先引导到系统授权页，返回后自动刷新权限。
-- 圆球可按住拖动，松手自动吸附最近的左 / 右屏幕边缘并记住位置（本机
-  SharedPreferences floating_orb.xml 的 anchor_x_px / anchor_y_px）；
-  重启或再次显示时保持。
-- 点圆球展开面板：阶段标签（专注番茄红、短休息绿、长休息紫）、大号
-  倒计时、状态文字、进度条、关联任务（未关联时显示「未关联任务」）、
-  周期圆点，以及主按钮（开始 / 暂停 / 继续）、跳过、停止、打开应用
-  四个圆形按钮；右上角 X 收起。「打开应用」会把应用带回前台并保持
-  上次停留的页面，回到应用后圆球自动隐藏。
-- 开启期间运行前台服务 FloatingOrbService（specialUse，subtype
-  floating_countdown_orb_overlay），通知栏出现常驻通知「番茄专注 ·
-  倒计时圆球」，文本随状态显示「待机中 · 点按打开番茄专注」「专注中 ·
-  mm:ss」「专注已暂停 · mm:ss」「小憩中 · mm:ss」等；低优先级渠道
-  floating_orb（LOW，无声音、无振动），通知内可点「关闭浮窗」。关闭
-  开关即停止服务并移除圆球与通知。
-- 系统设置等敏感页面会被 Android 强制隐藏非系统悬浮窗（系统行为）；
-  App 在前台时圆球自动隐藏是设计。Android 8.0–15（API 26–35）可用，
-  需 SYSTEM_ALERT_WINDOW 手动授权，不会读取或上传额外数据。
-- 设置与备份：设置新增 floatingOrbEnabled（默认关闭），随备份 JSON
-  导出 / 导入；旧备份缺少该字段时按关闭处理；根 schemaVersion 仍为 1，
+v1.2.8 更新内容（圆球浮窗按需显示 · 并入计时服务 · 1Hz 节流）
+----------------------------------------------------------
+- 圆球浮窗按 A 方案优化：只有在计时进行中（专注或休息，RUNNING 或 PAUSED）
+  且 App 退到后台（桌面或其他应用）、「常驻倒计时圆球」开关开启、悬浮窗
+  权限已授权时，屏幕上才显示圆球。待机（IDLE）完全不显示圆球，也不启动
+  浮窗服务、不新增通知。需要先在 App 内开始计时，再离开 App 才能看到圆球。
+- 并入原有 TimerService：全应用只剩一条前台服务 com.focus.tomato/
+  .core.TimerService（foregroundId 1001）和一条计时通知（id 1001，频道
+  timer_ongoing）。圆球沿用这条计时通知，不再有独立的「倒计时圆球」通知；
+  v1.2.7 的 FloatingOrbService（id 1002、频道 floating_orb）与
+  FloatingOrbManager 已删除，升级后旧 floating_orb 频道会被 TimerService
+  自动删除（mDeleted=true）。
+- 暂停（PAUSED）期间 TimerService 仍存活，圆球可见、通知为已暂停；继续后
+  恢复运行态；跳过、停止或到点进入待机（IDLE）后圆球消失，服务停止，
+  计时通知移除（待机时没有服务，也没有计时通知）。
+- 1Hz 节流：圆球只在 FloatingOrbPolicy.orbRenderKey（phase / status /
+  ceil(remainingMs/1000) / activeTaskId / activeTaskTitle / cycleIndex /
+  cycleLength / phaseTotalMs）变化时刷新，≤1 次/秒；通知沿用既有秒级签名
+  （≤1 次/秒），前台时不因浮窗刷新通知。实测 FOCUS RUNNING + 收起圆球在
+  桌面时 dumpsys gfxinfo 10.02 秒仅 10 帧（≈1 fps，无 60fps 循环），
+  通知标题采样约每秒一次（04:50→04:46）。
+- 开关语义：关闭「常驻倒计时圆球」只隐藏圆球，不会中断进行中的计时，也
+  不会移除正在进行的计时通知；重新开启后（若仍在计时且 App 在后台）圆球
+  回到保存的位置。开启时若无悬浮窗权限，会提示并跳系统授权页，返回后若
+  授权自动开启；已有权限直接开启。
+- 圆球、展开面板的内容与样式同 v1.2.7：拖动松手吸附最近左右边缘并持久化
+  到本机 SharedPreferences floating_orb.xml（anchor_x_px / anchor_y_px）；
+  面板提供暂停 / 继续、跳过、停止、打开应用；回 App 或点「打开应用」自动
+  收起；在 App 前台不显示。系统设置等敏感页面由系统强制隐藏圆球。
+- 版本与数据兼容：versionName 1.2.8 / versionCode 11，包名不变；数据库
+  版本仍为 1，备份 schemaVersion 仍为 1；AppSettings.floatingOrbEnabled
+  与位置文件 floating_orb.xml 均未变；旧备份照常导入，旧数据可保留升级。
+- 构建期可插拔专属版（official 为默认正式版；custom 仅在提供
+  -PcustomEditionDir=<dir> 时配置）仍保留，v1.2.8 未改动 EditionExtension；
+  v1.2.8 已完成 custom flavor 回归构建（私有专属版实现不随公共仓库分发）。
+- 测试：FloatingOrbPolicyTest 15 例，JVM 单测合计 98/98 通过；lint 0 error /
+  47 warning（另 6 条 Information）。
+
+v1.2.7 更新内容（历史回顾；其浮窗行为已由 v1.2.8 的 A 口径取代）
+------------------------------------------------------------
+- v1.2.7 首次新增「常驻倒计时圆球」：设置 → 新增「浮窗」分组，打开「常驻
+  倒计时圆球」开关并授予「显示在其他应用上层」权限后，切到其他应用或回到
+  桌面时，屏幕边缘会出现可拖动的番茄红橙圆球（约 88 dp，带进度环与「专注 /
+  短休息 / 长休息 + 剩余 mm:ss」）。当时的设计是待机、专注、暂停状态都显示，
+  并带独立前台服务与独立通知——这些行为已从 v1.2.8 起改为 A 口径：待机不显示
+  圆球、不启动浮窗服务、不新增通知，圆球并入唯一计时服务并沿用计时通知（以
+  上文 v1.2.8 为准）。应用在前台时不显示、回到本应用自动收起的行为保持不变。
+- 拖动圆球松手自动吸附最近的左 / 右屏幕边缘并记住位置（floating_orb.xml 的
+  anchor_x_px / anchor_y_px）；点圆球展开面板：阶段标签、大号倒计时、状态
+  文字、进度条、关联任务、周期圆点，以及主按钮（暂停 / 继续）、跳过、停止、
+  打开应用；右上角 X 收起。「打开应用」把应用带回前台并保持上次停留的页面。
+- 设置与备份：v1.2.7 在设置备份中新增 floatingOrbEnabled（默认关闭），随备份
+  JSON 导出 / 导入；旧备份缺少该字段时按关闭处理；根 schemaVersion 仍为 1，
   数据库结构不变（DB_VERSION 1）。
-- 构建期可插拔专属版：新增 product flavor 维度 edition（official 为
-  默认正式版；custom 仅在提供 -PcustomEditionDir=<dir> 时配置），通过
-  EditionExtension 扩展首页路由、统计页顶部插槽与外框皮肤；公共仓库
-  只含 official 实现，专属版由外部目录在构建期注入，不随公共仓库分发。
-  构建脚本新增 -Edition official|custom 与 -ExtraArgs；两版同一
-  applicationId、同一签名、同一 versionCode 10 / versionName 1.2.7，
-  升级安装可保留数据。一个私有专属版实现已用 custom flavor 构建通过
-  作为回归验证。
-- 测试：新增 FloatingOrbPolicyTest 9 例，JVM 单测合计 92/92 通过。
+- 构建期可插拔专属版：新增 product flavor 维度 edition（official 为默认
+  正式版；custom 仅在提供 -PcustomEditionDir=<dir> 时配置），通过
+  EditionExtension 扩展首页路由、统计页顶部插槽与外框皮肤；公共仓库只含
+  official 实现，专属版由外部目录在构建期注入，不随公共仓库分发。
+- 测试：v1.2.7 新增 FloatingOrbPolicyTest 9 例，当时 JVM 单测合计 92/92 通过。
 
 v1.2.6 更新内容（统计页界面升级 · 回顾）
 -----------------------------------
@@ -106,7 +129,7 @@ v1.2.4 更新内容（回顾）
   时间或时长」并禁用保存；返回/关闭表单不会写入任何数据。
 - 保存后立即计入今日概览、连续天数、近 7 天 / 近 30 天、24 小时分布、累计与
   日均；在「最近专注」和图表明细中带「手动添加」徽章，状态固定为已完成。
-  若关联了任务，该任务已完成番茄数 +1（不会自动把任务标记为完成）。
+  若关联了任务，该任务已完成番茄数 +1（不会自动把任务标记完成）。
 - 手动记录复用现有 sessions 表（plannedMs=0 作为标记），不新增表/列，数据库
   版本不变；旧版本数据与回退无需迁移。
 - 手动记录随「导出数据 / 导入数据」一起备份与恢复，并保留「手动添加」徽章。
@@ -144,7 +167,15 @@ v1.2.0 功能回顾
 
 验收
 ----
-JVM 单元测试 92/92 通过（TimerEngine 22、StatsCalculator 16、SettingsClamp 9、
-FocusDurationFormat 8、ManualFocusRules 28、FloatingOrbPolicy 9）；Lint 0 error /
-47 warning（另 6 条 Information）；API 35 模拟器 v1.2.7 新增 9 项场景通过（累计
-62/62，历史 53/53）；API 26 兼容性 5/5。详见 docs/QA_REPORT.md 与 docs/用户手册.md。
+JVM 单元测试 98/98 通过（TimerEngine 22、StatsCalculator 16、SettingsClamp 9、
+FocusDurationFormat 8、ManualFocusRules 28、FloatingOrbPolicy 15）；Lint 0 error /
+47 warning（另 6 条 Information）；API 35 模拟器 v1.2.8 新增 10 项场景全部通过
+（含历史累计场景 72 项；历史 62 项为此前版本验收结果，v1.2.8 未逐项重跑）；
+API 26 兼容性 5/5 为历史基线，v1.2.8 未重跑。API 35 上 v1.2.8 完结场景通过：
+升级保留数据且 IDLE 无圆球 / 无服务 / 无通知；启动专注退后台后显示圆球与唯一
+TimerService、id 1001 计时通知，旧 floating_orb 频道已删除；到点自动短休息时
+圆球与通知自动切换；暂停时 PAUSED 仍单 FGS、圆球可见、通知为已暂停，继续后
+恢复；跳过回 IDLE 后窗口 / 服务 / 计时通知清理；拖动吸附并持久化位置；打开
+应用后前台隐藏但服务与通知仍在，再 HOME 恢复，停止后清理；关闭开关只隐藏圆球
+而计时与通知继续，重新开启回到保存位置；gfxinfo 10 帧 / 10.02 秒≈1 fps、通知
+约 1 Hz；crash / ANR 无应用记录。详见 docs/QA_REPORT.md 与 docs/用户手册.md。

@@ -8,7 +8,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 阶段结束兜底提醒：Android 12+ 未授权精确闹钟时自动退化为不精确闹钟（可能略晚，但会唤醒）。 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- 常驻倒计时圆球：在其它应用/桌面上方显示小浮窗（由用户在系统设置里手动授予）。 -->
+    <!-- 倒计时圆球：计时进行中（含暂停）且 App 在后台时，在其它应用/桌面上方显示小浮窗
+         （由用户在系统设置里手动授予；待机时不显示，也不额外占用前台服务）。 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
@@ -34,7 +35,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service that keeps the countdown alive while the app is in background. -->
+        <!-- Foreground service that keeps the countdown alive while the app is in background
+             (RUNNING or PAUSED). It also hosts the optional countdown orb overlay (v1.2.8),
+             so there is only one foreground service / one timer notification. -->
         <service
             android:name=".core.TimerService"
             android:exported="false"
@@ -42,16 +45,6 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="pomodoro_interval_timer" />
-        </service>
-
-        <!-- 常驻倒计时圆球浮窗：开关开启且已授权时保持前台服务，App 退到后台时显示圆球。 -->
-        <service
-            android:name=".overlay.FloatingOrbService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="floating_countdown_orb_overlay" />
         </service>
 
         <!-- Handles notification action buttons (pause / resume / skip / stop). -->
