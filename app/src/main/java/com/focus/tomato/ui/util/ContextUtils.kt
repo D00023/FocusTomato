@@ -134,3 +134,36 @@ fun Context.openExactAlarmSettings() {
         if (opened) return
     }
 }
+
+/**
+ * 是否已获得「显示在其他应用上层」（悬浮窗）权限。
+ *
+ * 常驻倒计时圆球依赖 TYPE_APPLICATION_OVERLAY 窗口；只有用户在系统设置中明确允许后
+ * 才能显示在其它应用之上。Android 6.0 以下默认允许，本项目 minSdk 26。
+ */
+fun Context.hasOverlayPermission(): Boolean = runCatching {
+    Settings.canDrawOverlays(this)
+}.getOrDefault(false)
+
+/**
+ * 打开本应用的「显示在其他应用上层」授权页；部分系统没有该入口时回退到应用详情页。
+ * 返回后由调用方在 ON_RESUME 中重新检查权限，不在后台偷偷拉起页面。
+ */
+fun Context.openOverlaySettings() {
+    val intents = buildList {
+        add(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                .setData(Uri.fromParts("package", packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        add(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.fromParts("package", packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+    for (intent in intents) {
+        val opened = runCatching { startActivity(intent) }.isSuccess
+        if (opened) return
+    }
+}

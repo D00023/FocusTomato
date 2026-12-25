@@ -73,6 +73,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.focus.tomato.AppContainer
 import com.focus.tomato.R
 import com.focus.tomato.domain.FocusDurationFormat
+import com.focus.tomato.edition.EditionHooks
 import com.focus.tomato.domain.model.FocusSession
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.StatsSummary
@@ -222,6 +223,8 @@ private fun StatsScreen(
     onManualAddRequested: () -> Unit,
     onManualEditRequested: (FocusSession, StatsDetailWindow?) -> Unit,
 ) {
+    // 专属版可选插槽：在统计页最顶部（标题之前）悬挂通栏的专属计时牌；正式版为空。
+    val editionStatsHeader = EditionHooks.statsHeaderEnabled
     val hasData = stats.totalPomodoros > 0 ||
         stats.todayPomodoros > 0 ||
         recentSessions.isNotEmpty() ||
@@ -234,15 +237,22 @@ private fun StatsScreen(
             contentPadding = PaddingValues(
                 start = 22.dp,
                 end = 22.dp,
-                top = 20.dp,
+                top = if (editionStatsHeader) 0.dp else 20.dp,
                 bottom = 110.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (editionStatsHeader) {
+                item(key = "edition-stats-header") {
+                    EditionHooks.StatsHeaderSlot()
+                }
+            }
+
             item(key = "stats-header") {
                 ScreenTitle(
                     title = stringResource(R.string.ui_stats_title),
                     subtitle = stringResource(R.string.ui_stats_subtitle),
+                    modifier = Modifier.padding(top = if (editionStatsHeader) 8.dp else 0.dp),
                     trailing = if (stats.currentStreakDays > 0) {
                         { StreakBadge(days = stats.currentStreakDays) }
                     } else {

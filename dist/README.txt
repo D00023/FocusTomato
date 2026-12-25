@@ -1,21 +1,58 @@
-番茄专注 FocusTomato v1.2.6
+番茄专注 FocusTomato v1.2.7
 ===========================
 
 包名        : com.focus.tomato
-版本        : versionName 1.2.6 / versionCode 9
+版本        : versionName 1.2.7 / versionCode 10
 系统要求    : Android 8.0 (API 26) 及以上
-文件        : FocusTomato-v1.2.6.apk（历史版本：v1.2.0 / v1.2.1 / v1.2.2 / v1.2.3 / v1.2.4 / v1.2.5）
-大小        : 2302859 字节
-SHA-256     : A3F1D29A1700E1F60BD34C69F4F66F01EC3BE0D4F6942FB3DBF35BD154CCA6DC
+文件        : FocusTomato-v1.2.7.apk（历史版本：v1.2.0 / v1.2.1 / v1.2.2 / v1.2.3 / v1.2.4 / v1.2.5 / v1.2.6）
+大小        : 2326591 字节
+SHA-256     : A60B08F842DF767B0F51B06698453B05F8FCA2DE15BBF7FFDA56347D39BBF21B
 签名        : Android Debug 证书（可安装调试，不可上架；正式发布请配置 keystore.properties 后重打包）
 
 安装
 ----
-adb install -r FocusTomato-v1.2.6.apk
+adb install -r FocusTomato-v1.2.7.apk
 或在手机上直接打开 APK 安装（需允许安装未知来源应用）。
 升级安装（-r）会保留原有数据与设置。
 
-v1.2.6 更新内容（统计页界面升级）
+v1.2.7 更新内容（常驻倒计时圆球 + 构建期可插拔专属版）
+--------------------------------------------------
+- 新增「常驻倒计时圆球」：设置 → 新增「浮窗」分组，打开「常驻倒计时圆球」
+  开关并授予「显示在其他应用上层」权限后，切到其他应用或回到桌面时，
+  屏幕边缘会出现可拖动的番茄红橙圆球（约 88 dp，带进度环与「专注 /
+  短休息 / 长休息 + 剩余 mm:ss」）；应用在前台时不显示，回到本应用
+  自动收起。未授权时点开关会先引导到系统授权页，返回后自动刷新权限。
+- 圆球可按住拖动，松手自动吸附最近的左 / 右屏幕边缘并记住位置（本机
+  SharedPreferences floating_orb.xml 的 anchor_x_px / anchor_y_px）；
+  重启或再次显示时保持。
+- 点圆球展开面板：阶段标签（专注番茄红、短休息绿、长休息紫）、大号
+  倒计时、状态文字、进度条、关联任务（未关联时显示「未关联任务」）、
+  周期圆点，以及主按钮（开始 / 暂停 / 继续）、跳过、停止、打开应用
+  四个圆形按钮；右上角 X 收起。「打开应用」会把应用带回前台并保持
+  上次停留的页面，回到应用后圆球自动隐藏。
+- 开启期间运行前台服务 FloatingOrbService（specialUse，subtype
+  floating_countdown_orb_overlay），通知栏出现常驻通知「番茄专注 ·
+  倒计时圆球」，文本随状态显示「待机中 · 点按打开番茄专注」「专注中 ·
+  mm:ss」「专注已暂停 · mm:ss」「小憩中 · mm:ss」等；低优先级渠道
+  floating_orb（LOW，无声音、无振动），通知内可点「关闭浮窗」。关闭
+  开关即停止服务并移除圆球与通知。
+- 系统设置等敏感页面会被 Android 强制隐藏非系统悬浮窗（系统行为）；
+  App 在前台时圆球自动隐藏是设计。Android 8.0–15（API 26–35）可用，
+  需 SYSTEM_ALERT_WINDOW 手动授权，不会读取或上传额外数据。
+- 设置与备份：设置新增 floatingOrbEnabled（默认关闭），随备份 JSON
+  导出 / 导入；旧备份缺少该字段时按关闭处理；根 schemaVersion 仍为 1，
+  数据库结构不变（DB_VERSION 1）。
+- 构建期可插拔专属版：新增 product flavor 维度 edition（official 为
+  默认正式版；custom 仅在提供 -PcustomEditionDir=<dir> 时配置），通过
+  EditionExtension 扩展首页路由、统计页顶部插槽与外框皮肤；公共仓库
+  只含 official 实现，专属版由外部目录在构建期注入，不随公共仓库分发。
+  构建脚本新增 -Edition official|custom 与 -ExtraArgs；两版同一
+  applicationId、同一签名、同一 versionCode 10 / versionName 1.2.7，
+  升级安装可保留数据。一个私有专属版实现已用 custom flavor 构建通过
+  作为回归验证。
+- 测试：新增 FloatingOrbPolicyTest 9 例，JVM 单测合计 92/92 通过。
+
+v1.2.6 更新内容（统计页界面升级 · 回顾）
 -----------------------------------
 - 统计页顶部新增「总专注时长」渐变主卡（珊瑚橙 → 暖杏色）：把累计专注
   分钟折算成小时与分钟，例如 129 分钟显示为「2 小时 9 分钟」；不足 1 小时
@@ -107,7 +144,7 @@ v1.2.0 功能回顾
 
 验收
 ----
-JVM 单元测试 83/83 通过（TimerEngine 22、StatsCalculator 16、SettingsClamp 9、
-FocusDurationFormat 8、ManualFocusRules 28）；Lint 0 error / 47 warning
-（另 6 条 Information）；API 35 模拟器 53/53 场景、API 26 兼容性 5/5。
-详见 docs/QA_REPORT.md 与 docs/用户手册.md。
+JVM 单元测试 92/92 通过（TimerEngine 22、StatsCalculator 16、SettingsClamp 9、
+FocusDurationFormat 8、ManualFocusRules 28、FloatingOrbPolicy 9）；Lint 0 error /
+47 warning（另 6 条 Information）；API 35 模拟器 v1.2.7 新增 9 项场景通过（累计
+62/62，历史 53/53）；API 26 兼容性 5/5。详见 docs/QA_REPORT.md 与 docs/用户手册.md。

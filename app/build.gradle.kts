@@ -14,6 +14,11 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+// 构建期「专属版」扩展目录（可选）。正式版不传该属性，只编 official flavor；
+// 私有专属版通过 -PcustomEditionDir=<目录> 注入自己的 EditionHooks、资源与 assets，
+// 这些内容不进入公共仓库。详见 EditionExtension.kt 的说明。
+val customEditionDir: String? = providers.gradleProperty("customEditionDir").orNull
+
 android {
     namespace = "com.focus.tomato"
     compileSdk = 35
@@ -22,8 +27,34 @@ android {
         applicationId = "com.focus.tomato"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.2.6"
+        versionCode = 10
+        versionName = "1.2.7"
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("official") {
+            dimension = "edition"
+            isDefault = true
+        }
+        if (customEditionDir != null) {
+            create("custom") {
+                dimension = "edition"
+            }
+        }
+    }
+
+    sourceSets {
+        val editionDir = customEditionDir?.let { rootProject.file(it) }
+        if (editionDir != null) {
+            getByName("custom") {
+                java.srcDir(File(editionDir, "src/main/java"))
+                res.srcDir(File(editionDir, "src/main/res"))
+                assets.srcDir(File(editionDir, "src/main/assets"))
+                val editionManifest = File(editionDir, "src/main/AndroidManifest.xml")
+                if (editionManifest.exists()) manifest.srcFile(editionManifest)
+            }
+        }
     }
 
     signingConfigs {

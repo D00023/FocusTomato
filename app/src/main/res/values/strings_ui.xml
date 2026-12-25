@@ -365,4 +365,22 @@
     <string name="ui_stats_total_focus_empty_hint">完成第一个番茄，开始积累你的总专注时长</string>
     <string name="ui_stats_best_streak">最佳连续 %1$d 天</string>
 
+    <!-- v1.2.7：常驻倒计时圆球浮窗 -->
+    <string name="ui_settings_group_floating">浮窗</string>
+    <string name="ui_settings_floating_orb">常驻倒计时圆球</string>
+    <string name="ui_settings_floating_orb_desc">开启后，App 退到后台时在屏幕上显示一个倒计时圆球：待机、专注、暂停状态都看得见，回到 App 自动收起。可以拖动位置，点开圆球可暂停/继续、跳过、停止或打开应用。首次开启需要授予「显示在其他应用上层」权限。</string>
+    <string name="ui_settings_floating_permission_title">悬浮窗权限</string>
+    <string name="ui_settings_floating_permission_on">已授权</string>
+    <string name="ui_settings_floating_permission_off">未授权</string>
+    <string name="ui_settings_floating_permission_needed">需要授予「显示在其他应用上层」权限后才能显示浮窗</string>
+    <string name="ui_floating_channel_name">倒计时圆球</string>
+    <string name="ui_floating_channel_desc">常驻倒计时圆球浮窗运行时的前台服务通知</string>
+    <string name="ui_floating_notification_title">番茄专注 · 倒计时圆球</string>
+    <string name="ui_floating_notification_idle">待机中 · 点按打开番茄专注</string>
+    <string name="ui_floating_notification_focus_running">专注中 · %1$s</string>
+    <string name="ui_floating_notification_focus_paused">专注已暂停 · %1$s</string>
+    <string name="ui_floating_notification_break_running">小憩中 · %1$s</string>
+    <string name="ui_floating_notification_break_paused">小憩已暂停 · %1$s</string>
+    <string name="ui_floating_notification_close">关闭浮窗</string>
+
 </resources>

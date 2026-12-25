@@ -183,6 +183,7 @@ class BackupManager(
             dailyGoalMinutes = json.optInt(KEY_DAILY_GOAL_MINUTES, defaults.dailyGoalMinutes),
             themeMode = parseThemeMode(json.optStringOrNull(KEY_THEME_MODE)),
             dynamicColor = json.optBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
+            floatingOrbEnabled = json.optBoolean(KEY_FLOATING_ORB_ENABLED, defaults.floatingOrbEnabled),
         )
         return SettingsClamp.apply(settings)
     }
@@ -319,6 +320,7 @@ class BackupManager(
         const val KEY_DAILY_GOAL_MINUTES = "dailyGoalMinutes"
         const val KEY_THEME_MODE = "themeMode"
         const val KEY_DYNAMIC_COLOR = "dynamicColor"
+        const val KEY_FLOATING_ORB_ENABLED = "floatingOrbEnabled"
     }
 }
 
@@ -340,6 +342,7 @@ private fun AppSettings.toJson(): JSONObject = JSONObject().apply {
     put("dailyGoalMinutes", dailyGoalMinutes)
     put("themeMode", themeMode.name)
     put("dynamicColor", dynamicColor)
+    put("floatingOrbEnabled", floatingOrbEnabled)
 }
 
 private fun TaskItem.toJson(): JSONObject = JSONObject().apply {

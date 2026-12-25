@@ -80,6 +80,14 @@ class SettingsViewModel(
 
     fun setDynamicColor(value: Boolean) = update { it.copy(dynamicColor = value) }
 
+    /** 常驻倒计时圆球浮窗开关；真正的显隐由 FloatingOrbController 根据开关/权限/前后台统一决定。 */
+    fun setFloatingOrbEnabled(value: Boolean) = update { it.copy(floatingOrbEnabled = value) }
+
+    /** 用户从悬浮窗授权页返回但未授权时，通过现有 snackbar 给出提示。 */
+    fun showFloatingPermissionNeeded() {
+        _messageRes.value = R.string.ui_settings_floating_permission_needed
+    }
+
     fun clearStats() {
         viewModelScope.launch {
             runCatching { sessionRepository.clearAll() }

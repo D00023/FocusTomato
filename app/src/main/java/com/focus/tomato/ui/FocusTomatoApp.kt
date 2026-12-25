@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -48,13 +51,14 @@ import androidx.navigation.compose.rememberNavController
 import com.focus.tomato.AppContainer
 import com.focus.tomato.R
 import com.focus.tomato.domain.model.AppSettings
+import com.focus.tomato.edition.EditionAppChrome
+import com.focus.tomato.edition.EditionHooks
 
 import com.focus.tomato.ui.settings.SettingsRoute
 import com.focus.tomato.ui.stats.StatsRoute
 import com.focus.tomato.ui.tasks.TasksRoute
 import com.focus.tomato.ui.theme.FocusTheme
 import com.focus.tomato.ui.theme.FocusTomatoTheme
-import com.focus.tomato.ui.timer.TimerRoute
 import com.focus.tomato.ui.util.viewModelFactory
 
 /** 底部导航路由。 */
@@ -93,13 +97,20 @@ fun FocusTomatoApp(container: AppContainer) {
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route ?: Routes.TIMER
+        val editionChrome = EditionHooks.AppChrome(currentRoute)
 
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = editionChrome?.scaffoldContainerColor ?: MaterialTheme.colorScheme.background,
+            contentWindowInsets = if (editionChrome?.fullBleedContent == true) {
+                WindowInsets(0, 0, 0, 0)
+            } else {
+                ScaffoldDefaults.contentWindowInsets
+            },
             bottomBar = {
                 FocusBottomBar(
                     currentRoute = currentRoute,
                     onNavigate = { route -> navController.navigateToTab(route) },
+                    chrome = editionChrome,
                 )
             },
         ) { innerPadding ->
@@ -111,7 +122,7 @@ fun FocusTomatoApp(container: AppContainer) {
                     .padding(innerPadding),
             ) {
                 composable(Routes.TIMER) {
-                    TimerRoute(
+                    EditionHooks.HomeRoute(
                         container = container,
                         onOpenSettings = { navController.navigateToTab(Routes.SETTINGS) },
                     )
@@ -146,6 +157,7 @@ private fun NavHostController.navigateToTab(route: String) {
 private fun FocusBottomBar(
     currentRoute: String,
     onNavigate: (String) -> Unit,
+    chrome: EditionAppChrome? = null,
 ) {
     val colors = FocusTheme.colors
     Box(
@@ -159,9 +171,10 @@ private fun FocusBottomBar(
                 .padding(horizontal = 20.dp)
                 .padding(top = 6.dp, bottom = 10.dp),
             shape = RoundedCornerShape(26.dp),
-            color = if (colors.isDark) MaterialTheme.colorScheme.surfaceContainer else colors.card,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            shadowElevation = if (colors.isDark) 0.dp else 8.dp,
+            color = chrome?.bottomBarColor
+                ?: if (colors.isDark) MaterialTheme.colorScheme.surfaceContainer else colors.card,
+            border = BorderStroke(1.dp, chrome?.bottomBarBorderColor ?: colors.cardBorder),
+            shadowElevation = chrome?.bottomBarElevation ?: if (colors.isDark) 0.dp else 8.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -176,6 +189,7 @@ private fun FocusBottomBar(
                         selected = currentRoute == item.route,
                         onClick = { onNavigate(item.route) },
                         modifier = Modifier.weight(1f),
+                        chrome = chrome,
                     )
                 }
             }
@@ -189,16 +203,29 @@ private fun FocusNavItem(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    chrome: EditionAppChrome? = null,
 ) {
     val colors = FocusTheme.colors
-    val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val contentColor = when {
+        selected -> chrome?.navSelectedContentColor ?: MaterialTheme.colorScheme.primary
+        else -> chrome?.navUnselectedContentColor ?: MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val navShape = RoundedCornerShape(18.dp)
+    val selectedBrush: Brush? = if (selected) chrome?.navSelectedBrush else null
+    val itemModifier = modifier
+        .padding(horizontal = 2.dp)
+        .clip(navShape)
+        .then(
+            if (selectedBrush != null) {
+                Modifier.background(brush = selectedBrush, shape = navShape)
+            } else {
+                Modifier.background(if (selected) colors.tintSurface else Color.Transparent)
+            },
+        )
+        .clickable(onClick = onClick)
+        .padding(vertical = 6.dp)
     Column(
-        modifier = modifier
-            .padding(horizontal = 2.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) colors.tintSurface else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+        modifier = itemModifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(

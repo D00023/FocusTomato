@@ -8,6 +8,8 @@ import com.focus.tomato.data.SessionRepositoryImpl
 import com.focus.tomato.data.TaskRepositoryImpl
 import com.focus.tomato.data.db.FocusDatabase
 import com.focus.tomato.domain.repository.SettingsRepository
+import com.focus.tomato.overlay.FloatingOrbManager
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * 手写依赖容器（无 DI 框架）。由 [TomatoApp] 创建并持有，单例。
@@ -46,5 +48,15 @@ class AppContainer(context: Context) {
         settingsRepository = settingsRepository,
         taskRepository = taskRepository,
         sessionRepository = sessionRepository,
+    )
+
+    /**
+     * 常驻倒计时圆球浮窗（v1.2.7）：观察设置与前后台状态，在合适的时机启动/停止
+     * [com.focus.tomato.overlay.FloatingOrbService]。应用进程存活期间一直工作。
+     */
+    val floatingOrbManager: FloatingOrbManager = FloatingOrbManager(
+        context = appContext,
+        settingsRepository = settingsRepository,
+        appInForeground = (appContext as? TomatoApp)?.appInForeground ?: MutableStateFlow(false),
     )
 }

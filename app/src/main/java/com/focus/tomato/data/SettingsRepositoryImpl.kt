@@ -52,6 +52,7 @@ private object SettingsKeys {
     val DAILY_GOAL_MINUTES = intPreferencesKey("daily_goal_minutes")
     val THEME_MODE = stringPreferencesKey("theme_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+    val FLOATING_ORB_ENABLED = booleanPreferencesKey("floating_orb_enabled")
 }
 
 /**
@@ -117,6 +118,7 @@ private fun Preferences.toAppSettings(): AppSettings {
                 ?: defaults.dailyGoalMinutes,
             themeMode = parseThemeMode(this[SettingsKeys.THEME_MODE]),
             dynamicColor = this[SettingsKeys.DYNAMIC_COLOR] ?: defaults.dynamicColor,
+            floatingOrbEnabled = this[SettingsKeys.FLOATING_ORB_ENABLED] ?: defaults.floatingOrbEnabled,
         ),
     )
 }
@@ -146,4 +148,5 @@ private fun MutablePreferences.writeAll(settings: AppSettings) {
     this[SettingsKeys.DAILY_GOAL_MINUTES] = settings.dailyGoalMinutes
     this[SettingsKeys.THEME_MODE] = settings.themeMode.name
     this[SettingsKeys.DYNAMIC_COLOR] = settings.dynamicColor
+    this[SettingsKeys.FLOATING_ORB_ENABLED] = settings.floatingOrbEnabled
 }

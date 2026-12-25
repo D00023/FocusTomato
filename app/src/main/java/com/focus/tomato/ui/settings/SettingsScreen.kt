@@ -84,7 +84,9 @@ import com.focus.tomato.ui.theme.FocusTheme
 import com.focus.tomato.ui.theme.SheetShape
 import com.focus.tomato.ui.util.appVersionName
 import com.focus.tomato.ui.util.canScheduleExactAlarms
+import com.focus.tomato.ui.util.hasOverlayPermission
 import com.focus.tomato.ui.util.openExactAlarmSettings
+import com.focus.tomato.ui.util.openOverlaySettings
 import com.focus.tomato.ui.util.viewModelFactory
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -137,6 +139,30 @@ private fun SettingsScreen(
     var showClearConfirm by rememberSaveable { mutableStateOf(false) }
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    // 常驻倒计时圆球：开关状态持久化在 AppSettings；悬浮窗权限由系统设置页授予。
+    var hasOverlayPermission by remember { mutableStateOf(context.hasOverlayPermission()) }
+    var pendingEnableFloatingOrb by rememberSaveable { mutableStateOf(false) }
+    val overlayLifecycleOwner = LocalLifecycleOwner.current
+
+    // 从系统「显示在其他应用上层」授权页返回时重新检查权限，并完成挂起的开启动作。
+    DisposableEffect(overlayLifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = context.hasOverlayPermission()
+                hasOverlayPermission = granted
+                if (pendingEnableFloatingOrb) {
+                    pendingEnableFloatingOrb = false
+                    if (granted) {
+                        viewModel.setFloatingOrbEnabled(true)
+                    } else {
+                        viewModel.showFloatingPermissionNeeded()
+                    }
+                }
+            }
+        }
+        overlayLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { overlayLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // 导出：系统文件选择器（CreateDocument）先让用户选保存位置，回调里再写入 JSON。
     val exportLauncher = rememberLauncherForActivityResult(
@@ -201,6 +227,42 @@ private fun SettingsScreen(
                         description = stringResource(R.string.ui_settings_auto_start_focus_desc),
                         checked = settings.autoStartFocus,
                         onCheckedChange = viewModel::setAutoStartFocus,
+                    )
+                }
+            }
+            item {
+                SettingGroup(title = stringResource(R.string.ui_settings_group_floating)) {
+                    SwitchRow(
+                        title = stringResource(R.string.ui_settings_floating_orb),
+                        description = stringResource(R.string.ui_settings_floating_orb_desc),
+                        checked = settings.floatingOrbEnabled && hasOverlayPermission,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                if (context.hasOverlayPermission()) {
+                                    hasOverlayPermission = true
+                                    viewModel.setFloatingOrbEnabled(true)
+                                } else {
+                                    // 第一次开启：先带用户去系统授权页；授权成功返回后自动打开开关。
+                                    pendingEnableFloatingOrb = true
+                                    context.openOverlaySettings()
+                                }
+                            } else {
+                                pendingEnableFloatingOrb = false
+                                viewModel.setFloatingOrbEnabled(false)
+                            }
+                        },
+                    )
+                    SettingDivider()
+                    ValueRow(
+                        title = stringResource(R.string.ui_settings_floating_permission_title),
+                        value = stringResource(
+                            if (hasOverlayPermission) {
+                                R.string.ui_settings_floating_permission_on
+                            } else {
+                                R.string.ui_settings_floating_permission_off
+                            },
+                        ),
+                        onClick = { context.openOverlaySettings() },
                     )
                 }
             }

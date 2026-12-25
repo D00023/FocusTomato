@@ -110,6 +110,14 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Android 12+ 动态取色（Material You）。 */
     val dynamicColor: Boolean = false,
+    /**
+     * 常驻倒计时圆球浮窗（v1.2.7）。
+     *
+     * 开启后，当 App 退到后台时在屏幕上显示一个倒计时圆球（待机/专注/暂停都会显示），
+     * 回到 App 自动收起。需要系统「显示在其他应用上层」（悬浮窗）权限；默认关闭。
+     * 浮窗本身的位置等偏好保存在独立的小型 SharedPreferences 中，不随设置备份迁移。
+     */
+    val floatingOrbEnabled: Boolean = false,
 ) {
     fun focusDurationMs(): Long = focusMinutes.coerceIn(1, 180) * 60_000L
     fun shortBreakDurationMs(): Long = shortBreakMinutes.coerceIn(1, 60) * 60_000L

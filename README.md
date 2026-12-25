@@ -5,7 +5,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | 应用名称 | 番茄专注（FocusTomato） |
-| 版本 | 1.2.6（versionCode 9） |
+| 版本 | 1.2.7（versionCode 10） |
 | 包名 | `com.focus.tomato` |
 | 支持系统 | Android 8.0 及以上（minSdk 26 / targetSdk 35 / compileSdk 35） |
 | 数据存储 | 全部保存在本机，无网络权限、无需登录 |
@@ -31,6 +31,8 @@
 - **首页就能调节奏**：不用进设置，首页即可修改单次专注时长，并在「按番茄数」与「按专注时长（分钟）」两种每日目标之间切换，改完立即生效、自动保存。
 - **看得见的成长**：统计页顶部用一张渐变主卡展示累计「总专注时长」（如 2 小时 9 分钟），下方是彩色今日概览、连续天数、近 7 天柱状图、近 30 天热力图与 24 小时专注分布，用数据告诉你时间花在了哪里。
 - **温暖而清晰的新界面（v1.2.6）**：统计页主卡采用珊瑚橙到暖杏色渐变，图标色块与胶囊徽章统一了各图表卡片；背景加入柔和的双层光晕，底部导航选中项整项高亮。浅色、深色与动态取色下都保持一致的层次。
+- **离开应用也能看到倒计时（v1.2.7）**：在「设置 → 浮窗」开启「常驻倒计时圆球」并授予「显示在其他应用上层」权限后，切到别的应用或回到桌面，屏幕边缘会出现可拖动的番茄红橙圆球：待机、专注、暂停状态都看得见；点开即可开始 / 暂停 / 继续、跳过、停止或一键回到应用，松手自动贴边并记住位置。
+- **可插拔的专属版扩展（v1.2.7）**：新增 `EditionExtension` 扩展点与 `official`（默认）/ 按需配置的 `custom` product flavor——公共正式版保持原界面与数据；专属版由外部目录在构建期注入首页、统计页顶部插槽与外观，不随公共仓库分发，也不影响正式版的默认行为。
 - **细节到位的体验**：4 种内置提示音与振动反馈、屏幕常亮开关、Material 3 番茄红主题（浅色/深色/跟随系统）、Android 12+ 动态取色、品牌自适应图标与启动页。
 
 ---
@@ -51,6 +53,19 @@
 | 首页快捷设置 | 首页可直接修改单次专注时长（1–180 分钟，步长 5），以及每日目标（番茄数 1–48 / 专注时长 15–600 分钟） |
 | 关联任务 | 计时页可绑定一个当前任务，完成番茄时自动为该任务累计进度 |
 | 屏幕常亮 | 停留在番茄钟页面时可保持屏幕不熄灭 |
+
+### 浮窗（v1.2.7）
+
+| 能力 | 说明 |
+| --- | --- |
+| 常驻倒计时圆球 | 设置 → 浮窗 → 开启「常驻倒计时圆球」并授予「显示在其他应用上层」权限后，离开应用（回到桌面或切到其他应用，如时钟）时在屏幕上显示可拖动的倒计时圆球；应用处于前台时不显示，回到应用自动收起 |
+| 收起态 | 约 88 dp 的番茄红橙圆球（球体 68 dp），带进度环与「专注 / 短休息 / 长休息 + 剩余 mm:ss」；待机、运行、暂停状态都可见 |
+| 拖动与吸附 | 按住圆球可拖动，松手自动吸附最近的左 / 右屏幕边缘；停靠位置（`anchor_x_px` / `anchor_y_px`）保存在本机 SharedPreferences `floating_orb.xml`，重启或再次显示时保持 |
+| 展开面板 | 点圆球展开面板：阶段标签（专注为番茄红、短休息绿色、长休息紫色系）、大号倒计时、状态文字（准备开始 / 专注中 / 已暂停 / 休息中 等）、进度条、当前关联任务（未关联时显示「未关联任务」）、周期圆点，以及四个圆形按钮：主按钮（开始 / 暂停 / 继续）、跳过、停止、打开应用；右上角 X 收起 |
+| 面板操作 | 主按钮随状态切换「开始 / 暂停 / 继续」；「跳过」「停止」与首页计时控制等价（分别调用 `TimerManager` 的 `skip` / `stop`）；「打开应用」把应用带回前台并保持上次停留的页面，回到应用后圆球自动隐藏 |
+| 前台服务与通知 | 开启期间由 `FloatingOrbService`（`foregroundServiceType="specialUse"`，subtype `floating_countdown_orb_overlay`）保持运行，常驻通知标题「番茄专注 · 倒计时圆球」，文本随状态显示「待机中 · 点按打开番茄专注」「专注中 · mm:ss」「专注已暂停 · mm:ss」「小憩中 · mm:ss」等；低优先级渠道 `floating_orb`（重要性 LOW、无声音与振动），通知内提供「关闭浮窗」；关闭开关即停止服务并移除圆球与通知 |
+| 显示范围与限制 | 支持 Android 8.0（API 26）到 Android 15（API 35），窗口类型 `TYPE_APPLICATION_OVERLAY`；首次开启需在系统「显示在其他应用上层」页面手动授权。系统设置等极少数敏感系统页面会被 Android 强制隐藏非系统悬浮窗，属于系统行为 |
+| 恢复 | 服务为 START_STICKY；开关开启且已授权时，应用回到前台会按状态自动恢复前台服务（Android 12+ 不允许从后台启动前台服务），进程 / 服务被回收后由系统按 START_STICKY 重新拉起 |
 
 ### 任务
 
@@ -78,6 +93,7 @@
 ### 设置
 
 - 计时：专注时长、短休息时长、长休息时长、长休息周期。
+- 浮窗：常驻倒计时圆球（默认关闭，开启前需授予「显示在其他应用上层」权限）、悬浮窗权限状态与入口。
 - 提醒：提示音开关、4 种内置提示音（清脆铃声 / 柔和钟声 / 木质敲击 / 电子提示）与逐项试听、振动开关。
 - 通用：屏幕常亮、每日目标（按番茄数 1–48，或按专注时长 15–600 分钟，与首页目标卡共用同一对话框）、主题模式（跟随系统 / 浅色 / 深色）、动态取色（Android 12+）。
 - 数据：导出数据 / 导入数据（JSON 备份文件，用于换机、重装与版本回退，导入会覆盖本机现有数据）、清空统计数据（删除全部专注记录，任务与设置保留）。
@@ -90,6 +106,7 @@
 - 进程被系统回收后重新打开，应用根据本地快照补算离线流逝时间；已结束的阶段会被补录进统计（最多丢失约 5 秒快照窗口内的进度）。
 - **阶段结束兜底提醒**：阶段开始时会向系统 `AlarmManager` 注册到点闹钟（Android 12+ 有精确闹钟权限时用 `setExactAndAllowWhileIdle`，否则回退 `setAndAllowWhileIdle`，可能略有延迟）；到点由独立广播接收器发一条高优先级通知（渠道 `timer_complete`），不依赖应用进程里的 tick 是否还在运行。应用内正常处理完成事件时会取消闹钟并去重，避免重复提醒。
 - 兜底提醒依赖通知权限；Android 13+ 未授予通知权限时不会弹出提醒（计时与统计仍正常）。
+- 常驻倒计时圆球开启期间另有一条独立的前台服务通知（渠道 `floating_orb`，重要性 LOW，无声音与振动）：标题「番茄专注 · 倒计时圆球」，内容随计时状态变化，通知内可点「关闭浮窗」；在「设置 → 浮窗」关闭开关后服务停止，通知与圆球一并移除。Android 13+ 需通知权限才能看到这条通知。
 
 ### 数据
 
@@ -100,6 +117,7 @@
 - 手动补记：复用 `sessions` 表，以 `phase=FOCUS`、`completed=true`、`plannedMs=0` 作为「手动添加」标记；不新增表或列，数据库版本不变，旧版本仍可读取同一数据库。手动记录同样随 JSON 备份导出/导入并保留徽章。
 - 编辑 / 删除守卫（v1.2.5）：`SessionRepository.updateManual` / `deleteManual` 的 SQL `WHERE` 同时限定 `id = ?`、`plannedMs <= 0` 且 `phase = FOCUS`，只有手动记录会被更新或删除；写入后在同一事务外立即发布 Flow，统计与明细随之刷新。关联任务的番茄数通过 `incrementCompletedPomodoros(±1)` 回退或转移。
 - 总专注时长的展示（v1.2.6）：由纯函数 `FocusDurationFormat.split(totalMinutes)` 把累计分钟拆成小时与分钟，仅影响文案展示，不改变统计口径、数据库结构或备份格式。
+- 浮窗设置与位置（v1.2.7）：`AppSettings` 新增 `floatingOrbEnabled`（默认 `false`），随设置持久化并随 JSON 备份导出 / 导入；备份根 `schemaVersion` 仍为 1，旧备份缺少该字段时按 `false`（关闭）处理，数据库结构不变（`DB_VERSION = 1`）。圆球停靠位置 `anchor_x_px` / `anchor_y_px` 仅保存在本机 SharedPreferences `floating_orb.xml`，不进入应用内 JSON 备份。
 
 ---
 
@@ -128,7 +146,7 @@ pomodoro-android/
 │   ├── proguard-rules.pro            # Release 混淆规则
 │   └── src/
 │       ├── main/
-│       │   ├── AndroidManifest.xml   # 权限、MainActivity、前台服务、通知按钮接收器
+│       │   ├── AndroidManifest.xml   # 权限、MainActivity、前台服务（计时 / 浮窗）、通知按钮接收器
 │       │   ├── java/com/focus/tomato/
 │       │   │   ├── TomatoApp.kt      # Application，初始化容器
 │       │   │   ├── MainActivity.kt   # 单 Activity 入口
@@ -148,7 +166,15 @@ pomodoro-android/
 │       │   │   ├── domain/           # 契约层
 │       │   │   │   ├── model/Models.kt       # Phase / TimerUiState / TaskItem / StatsSummary …
 │       │   │   │   ├── repository/Repositories.kt
-│       │   │   │   └── Timer.kt
+│       │   │   │   ├── Timer.kt
+│       │   │   │   └── FloatingOrbPolicy.kt   # 浮窗显隐 / 服务存活的纯决策
+│       │   │   ├── edition/          # 构建期可插拔扩展点（v1.2.7）
+│       │   │   │   └── EditionExtension.kt    # EditionExtension / EditionAppChrome
+│       │   │   ├── overlay/          # 常驻倒计时圆球（v1.2.7）
+│       │   │   │   ├── FloatingOrbManager.kt      # 设置 × 前后台 → 启停服务
+│       │   │   │   ├── FloatingOrbService.kt      # specialUse 前台服务 + 通知 + 悬浮窗
+│       │   │   │   ├── FloatingTimerOrbView.kt    # 自绘圆球与展开面板
+│       │   │   │   └── FloatingOrbPositionStore.kt # 停靠位置（floating_orb.xml）
 │       │   │   └── ui/               # Compose UI：导航、4 个页面、通用组件、主题
 │       │   │       ├── FocusTomatoApp.kt     # 根导航 + 底部标签
 │       │   │       ├── AppViewModel.kt       # 根级状态（主题、导航）
@@ -167,6 +193,8 @@ pomodoro-android/
 │       │       ├── values/                   # 品牌色、文案、主题
 │       │       ├── values-v31/               # Android 12+ 启动页主题
 │       │       └── xml/                      # 备份 / 数据提取规则
+│       ├── official/                         # 正式版扩展钩子（v1.2.7）
+│       │   └── java/com/focus/tomato/edition/EditionHooks.kt
 │       └── test/java/com/focus/tomato/       # JVM 单元测试
 ├── docs/
 │   ├── ARCHITECTURE.md               # 架构与协作契约
@@ -174,7 +202,7 @@ pomodoro-android/
 │   └── launcher_icon_preview.png     # 图标预览（安全区 / 裁切 / 主题图标 / 启动画面）
 ├── tools/
 │   ├── build.cmd                     # 构建入口（Windows 包装器）
-│   ├── build.ps1                     # 构建脚本（环境变量、串行锁、Gradle 调用）
+│   ├── build.ps1                     # 构建脚本（环境变量、串行锁、edition 选择、Gradle 调用）
 │   └── gen_sounds.py                 # 提示音生成与自检脚本（纯标准库，可复现）
 ├── build.gradle.kts
 ├── settings.gradle.kts
@@ -188,6 +216,8 @@ pomodoro-android/
 - **快照与补录**：计时状态周期性落本地快照，进程被回收后恢复时先补算离线流逝；若阶段在离线期间已结束，会补录会话记录并按去重规则避免重复统计。
 - **纯逻辑可测试**：`TimerEngine` 与 `StatsCalculator` 不依赖 Android API，计时状态机、统计口径可直接用 JUnit 单测覆盖。
 - **统计口径明确**：番茄数只统计自然完成的专注会话；跳过会留下一条「未完成」记录并计入专注分钟，停止 / 重置不产生记录；专注分钟按会话实际时长累计并向下取整到分钟。
+- **离屏圆球（v1.2.7）**：浮窗显隐完全由纯逻辑 `FloatingOrbPolicy` 决策——只有「开关开启 + 悬浮窗已授权 + 应用在后台」才显示圆球；`FloatingOrbManager` 合并设置与 `TomatoApp.appInForeground` 后，只在应用前台时启停 `FloatingOrbService`（Android 12+ 不允许从后台启动前台服务），服务自身再按同一规则核对。圆球与面板由自定义 View 直接绘制，触摸事件映射到 `TimerManager` 的 `start` / `pause` / `resume` / `skip` / `stop`。
+- **构建期可插拔（v1.2.7）**：`EditionExtension` 定义 `HomeRoute`、`StatsHeaderSlot`（由 `statsHeaderEnabled` 控制，默认关闭）与 `AppChrome(route): EditionAppChrome?` 扩展点，`official` flavor 的 `EditionHooks` 全部采用默认实现，因此正式版界面与行为不变；公共代码只在 `FocusTomatoApp.kt` 与 `StatsScreen.kt` 调用这些扩展点。`custom` flavor 仅当 `-PcustomEditionDir=<dir>` 提供外部目录时才创建，外部源码 / 资源 / assets 不进入公共仓库。
 
 ---
 
@@ -227,8 +257,11 @@ tools\build.cmd -Task testDebugUnitTest
 :: 构建 Debug APK
 tools\build.cmd -Task assembleDebug
 
-:: 构建 Release APK（R8 混淆 + 资源压缩）
+:: 构建 Release APK（official 正式版；R8 混淆 + 资源压缩）
 tools\build.cmd -Task assembleRelease
+
+:: 构建私有专属版 Release（需由外部目录提供实现；公共仓库不含该目录）
+tools\build.cmd -Task assembleRelease -Edition custom -ExtraArgs "-PcustomEditionDir=<dir>"
 
 :: 静态检查
 tools\build.cmd -Task lintDebug
@@ -237,16 +270,17 @@ tools\build.cmd -Task lintDebug
 tools\build.cmd -Task clean
 ```
 
-任务可用值：`compileDebugKotlin`（默认）、`assembleDebug`、`assembleRelease`、`testDebugUnitTest`、`lintDebug`、`clean`。其他 Gradle 参数可通过 `-ExtraArgs` 传递。
+任务可用值：`compileDebugKotlin`（默认）、`assembleDebug`、`assembleRelease`、`testDebugUnitTest`、`lintDebug`、`clean`；`-Edition` 可选 `official`（默认）/ `custom`，其他 Gradle 参数可通过 `-ExtraArgs` 传递。`tools/build.ps1` 会把短任务名映射到 flavor 限定任务（如 `assembleRelease` → `assembleOfficialRelease` / `assembleCustomRelease`）；`custom` flavor 仅在传入 `-PcustomEditionDir=<dir>` 时配置，`tools/build.cmd` 原样透传所有参数。两版使用同一 `applicationId`（`com.focus.tomato`）、同一签名、同一 `versionCode 10` / `versionName 1.2.7`，可覆盖升级并保留数据。正式版不传 `-PcustomEditionDir`，只编 `official`；公共仓库只包含 `official` 实现。
 
 **产物路径**
 
 | 构建类型 | 输出 |
 | --- | --- |
-| Debug | `app/build/outputs/apk/debug/app-debug.apk` |
-| Release | `app/build/outputs/apk/release/app-release.apk` |
+| official Debug | `app/build/outputs/apk/official/debug/app-official-debug.apk` |
+| official Release | `app/build/outputs/apk/official/release/app-official-release.apk` |
+| custom Release（仅本地专属版构建） | `app/build/outputs/apk/custom/release/app-custom-release.apk` |
 
-输出文件名以 Gradle 实际配置为准。首次构建需要下载 Gradle/AGP/Compose 依赖，耗时较长；后续增量构建会快很多。
+`dist/FocusTomato-v1.2.7.apk` 是 official Release 产物的交付副本。首次构建需要下载 Gradle/AGP/Compose 依赖，耗时较长；后续增量构建会快很多。
 
 > 本机 PowerShell 执行策略会拦截未签名 `.ps1`，因此请始终使用 `tools\build.cmd`（等价于 `powershell -ExecutionPolicy Bypass -File tools\build.ps1`）。
 
@@ -285,7 +319,7 @@ keytool -genkeypair -v -keystore release.keystore -alias focustomato ^
 
 ### 7.3 未提供密钥库时
 
-若根目录没有 `keystore.properties`，Release 构建会**回退使用 debug 签名**，生成的 `app-release.apk` 仍可安装体验，但不适合正式发布或覆盖升级（不同签名无法互相覆盖安装）。
+若根目录没有 `keystore.properties`，Release 构建会**回退使用 debug 签名**，生成的 `app/build/outputs/apk/official/release/app-official-release.apk` 仍可安装体验，但不适合正式发布或覆盖升级（不同签名无法互相覆盖安装）。
 
 ### 7.4 发布提醒
 
@@ -303,7 +337,7 @@ keytool -genkeypair -v -keystore release.keystore -alias focustomato ^
 adb devices
 
 :: 安装 Debug 包（-r 覆盖安装并保留数据）
-adb install -r app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\official\debug\app-official-debug.apk
 
 :: 启动应用
 adb shell am start -n com.focus.tomato/.MainActivity
@@ -327,6 +361,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
 - **数据仅保存在本机**：任务、专注会话记录存于应用私有 SQLite 数据库；设置项存于 DataStore；计时快照存于 SharedPreferences。不会上传、不会共享、不做用户画像。
 - **无账号、无广告、无统计 SDK**：不收集设备标识，不集成第三方分析/广告组件。
 - **系统备份**：应用默认允许 Android 系统自动备份（任务、记录、设置）；计时快照通过备份规则显式排除。若不需要云端备份，可在系统设置中关闭该应用的备份。
+- **可选权限**：`SYSTEM_ALERT_WINDOW`（显示在其他应用上层）仅用于「常驻倒计时圆球」。该功能默认关闭，需你在设置中手动开启并在系统页面授权；可随时关闭浮窗开关或在系统设置收回权限。应用不申请网络权限，浮窗数据同样只留在本机。
 - **清空数据**：应用内「设置 → 数据 → 清空统计数据」会永久删除全部专注记录（任务与设置保留）；卸载应用或在系统设置中「清除数据」会删除全部本地数据，且无法恢复。
 
 ---
@@ -344,6 +379,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | 1.2.4 | 7 | 统计页新增「手动添加」：可补记一段已完成的专注（日期、开始时间、1–600 分钟时长、可选关联任务），保存后立即计入统计并带「手动添加」徽章；修复 v1.2.3 导入备份后未关联任务的记录标题显示为 `null` 的问题 |
 | 1.2.5 | 8 | 手动添加的专注记录可编辑、可单独删除：最近专注与明细中带「手动添加」徽章的记录点击即可修改日期 / 开始时间 / 1–600 分钟时长 / 关联任务，或二次确认后删除；统计与关联任务的已完成番茄数同步刷新；自动计时记录不可编辑或删除 |
 | 1.2.6 | 9 | 统计页 UI 升级：新增「总专注时长」渐变主卡（如 2 小时 9 分钟，副文案为累计分钟 / 番茄数 / 有专注天数）；今日概览改为三色指标块并显示日期、日均与最佳连续；近 7 天改柱顶带数值的柱状图、热力格与 24 小时分布细节升级；共享背景加入双层暖色光晕，底部导航选中项改为整项胶囊。仅界面与展示变化，统计口径、交互与数据格式不变 |
+| 1.2.7 | 10 | 新增「常驻倒计时圆球」：设置 → 浮窗授权后，切到其他应用 / 桌面时显示可拖动的倒计时圆球，支持开始 / 暂停 / 继续、跳过、停止、打开应用与贴边位置记忆，并带独立前台服务通知；备份设置新增 `floatingOrbEnabled`（旧备份默认 `false`），数据库结构不变。新增构建期可插拔的 `edition` flavor 与 `EditionExtension` 扩展点（`official` 默认 / `custom` 由外部目录注入），正式版界面与行为不变 |
 
 ---
 
@@ -361,23 +397,25 @@ adb shell am start -n com.focus.tomato/.MainActivity
   ```
 ---
 
-## 12. 验证与交付（v1.2.6）
+## 12. 验证与交付（v1.2.7）
 
 本版本已完成构建、单元测试与 Android 运行时（模拟器）验收：
 
 | 项目 | 结果 |
 | --- | --- |
 | 源码编译 `compileDebugKotlin` | 通过，0 error |
-| JVM 单元测试 `testDebugUnitTest` | **83 / 83 通过**（计时状态机 22、统计 16、设置范围 9、手动记录规则 28、时长换算 8） |
-| Release 构建 `assembleRelease` | 通过，`app-release.apk` 2,302,859 字节（R8 + 资源压缩），SHA-256 `A3F1D29A1700E1F60BD34C69F4F66F01EC3BE0D4F6942FB3DBF35BD154CCA6DC` |
-| Debug 构建 `assembleDebug` | 通过，`app-debug.apk` 19,002,331 字节 |
-| 签名校验 `apksigner verify` | 通过（APK Signature Scheme v2） |
-| Lint 检查 | 0 error / 47 warning（另 6 条 Information；未使用资源与刻意设计的反射/同步写盘提示） |
-| 运行时验收（Android 15 / API 35 模拟器） | v1.0.0 基线 **19 / 19**、v1.1.0 首页快捷设置 **6 / 6** 回归通过；v1.2.0 新增验证通过：统计明细（近 7 天柱 / 近 30 天热力图 / 24 小时柱点击弹层，含日期、专注分钟、番茄数与逐条记录；空时段显示无记录）、兜底提醒（阶段运行中注册系统闹钟、完成/停止后取消、接收器发送高优先级 `timer_complete` 通知、提前触发保护与去重）；v1.2.1 修复验收：横屏下统计明细弹层可上下滚动到底部（关闭按钮可达）、跨天暂停后完成的专注记录按真实专注时长显示（明细展示完整跨天起止时间）；v1.2.2 修复验收：应用在后台（进程存活）时阶段自然完成会发出独立高优先级「阶段结束」通知（渠道 `timer_complete`、id 2001、importance 4），前台完成仍只有应用内提醒；连续阶段按结束时刻去重、各自都能提醒；「精确闹钟」引导横幅与设置页入口可用，授权后自动重新调度闹钟；v1.2.3 新增验证：设置页「数据」组的导出/导入入口可用，导出的 JSON 含设置、任务与全部专注记录（示例 4,779 字节 / 17 条记录）；卸载重装（模拟换机与版本回退）后导入同一文件可恢复设置、今日目标（5/8）、统计页（5 番茄 / 29 分钟 / 连续 2 天 / 累计 83 分钟 / 近 7 天 9 个番茄）与任务列表；损坏 JSON 与其他应用的备份会让导入安全失败并保留原数据；**v1.2.4 新增验证**：统计页右下角「手动添加」FAB 打开补记表单（空数据时也显示）；默认 1 分钟直接保存成功（未关联任务；今日 1 番茄 / 1 专注分钟、连续 1 天、累计 84 分钟），记录带「手动添加」徽章；先选 25 分钟仍用 13:28 时出现「结束时间不能晚于当前时间」并禁用保存，日期选择器置灰未来日期；改到昨天 21:20 并关联任务 Focus QA Task 后保存成功，任务进度 0/1 → 1 / 1，统计 今日 1 / 1 / 0、连续 2 天、累计 109 分钟、日均 18 分钟、近 7 天 2 个、近 30 天 12 个，点 7 日柱「二」明细显示 25 分钟与「手动添加」徽章；返回键取消表单不写入（记录数仍 20、手动 2）；导出的 JSON 含 2 条 `plannedMs=0` 的手动记录（任务 `completedPomodoros=1`）；卸载重装（模拟换机/回退）后导入备份完整恢复：设置单次专注 1 分钟、今日 1 / 1 / 0、累计 109 分钟、日均 18 分钟、近 7 天 2 个、近 30 天 12 个、任务 Focus QA Task 1 / 1、近期两条手动记录带「手动添加」徽章且未关联任务显示正常（v1.2.3 曾显示为 `null`，已修复）；**v1.2.5 新增验证**：列表中带「手动添加」徽章的记录有编辑图标、点击打开预填当前值的「编辑专注记录」表单，自动记录点击无反应；把 25 分钟改为 45 分钟后保存提示「已更新专注记录」，数据库 `duration_ms` 2700000、`planned_ms=0`，统计累计 109→129 分钟、日均 18→21 分钟（今日 1 / 1 / 0、近 7 天 2、近 30 天 12 不变）；在 7 日柱明细中点击手动记录进入编辑并解除任务关联，保存后明细自动重新打开显示「未关联任务 / 21:20 – 22:05 · 45 分钟 / 手动添加」，任务 Focus QA Task 1 / 1→0 / 1；重新关联则回 1 / 1；新建 Second Task 后把记录从 Focus QA Task 改为 Second Task，任务计数变为 Second Task 1 / 1、Focus QA Task 0 / 1；删除弹窗点「取消」留在表单且数据不变（20 条 / 手动 2 条），确认删除后提示「已删除专注记录」，数据库剩 19 条 / 手动 1 条，Second Task 0 / 1，统计连续 2→1 天、累计 129→84 分钟、日均 21→16 分钟、近 7 天 2→1 个、近 30 天 12→11 个，昨日明细显示「这段时间没有专注记录」；编辑后的导出 JSON（5,773 字节）含 `plannedMs=0`、45 分钟、关联 Focus QA Task 的手动记录，删除后重新导入该备份可完整恢复（20 条 / 手动 2 条、任务 1 / 1、今日 1 / 1 / 0、连续 2 天、累计 129 分钟、日均 21 分钟、近 7 天 2 个）；**v1.2.6 新增验证**：升级安装（保留 v1.2.5 数据）后统计页顶部主卡显示「2 小时 9 分钟」与「累计 129 分钟 · 13 个番茄 · 6 天有专注」，页头保留「连续 2 天」徽章；今日概览三色指标块显示 番茄数 1 / 专注分钟 1 / 完成任务 0，底部「日均 21 分钟」「最佳连续 2 天」；近 7 天柱顶显示 45 与 1 且今天高亮、近 30 天徽章「12 个番茄」且今天格带描边、24 小时分布徽章「峰值 13:00」；点近 7 天柱「二」仍能打开明细（专注 45 分钟 · 完成 1 个番茄 / Focus QA Task / 21:20 – 22:05 · 45 分钟 / 手动添加），点手动记录仍打开预填的「编辑专注记录」表单；从「手动添加」FAB 保存 1 分钟记录后主卡即时变为「2 小时 10 分钟」与「累计 130 分钟 · 14 个番茄 · 6 天有专注」，删除该记录后回到「2 小时 9 分钟」与「累计 129 分钟 · 13 个番茄 · 6 天有专注」；浅色、深色（系统夜间模式）与空态（清除数据后显示「0 分钟」主卡 + 空态引导，FAB 仍在）均显示正常；重新导入 v1.2.5 备份后主卡与各卡片数字恢复一致，任务页 Focus QA Task 仍为 1 / 1；番茄钟页与任务页沿用新光晕背景与新底部导航胶囊，无布局破损；全程无崩溃/ANR |
-| 兼容性验收（Android 8.0 / API 26 模拟器） | 沿用 v1.0.0 验收结论 **5 / 5 项通过**：安装、冷启动渲染、前台服务通知、统计页时间格式化、无崩溃 |
+| JVM 单元测试 `testDebugUnitTest` | **92 / 92 通过**（TimerEngineTest 22、SettingsClampTest 9、StatsCalculatorTest 16、FocusDurationFormatTest 8、ManualFocusRulesTest 28、FloatingOrbPolicyTest 9），0 失败 0 跳过 |
+| Release 构建 `assembleRelease`（official） | 通过，`app-official-release.apk` 2,326,591 字节（R8 + 资源压缩），SHA-256 `A60B08F842DF767B0F51B06698453B05F8FCA2DE15BBF7FFDA56347D39BBF21B`；`dist/FocusTomato-v1.2.7.apk` 为同一交付副本 |
+| 专属版回归构建 `assembleRelease -Edition custom -ExtraArgs "-PcustomEditionDir=<dir>"` | 通过（一个私有专属版实现，仅本地回归验证，不随公共仓库分发） |
+| Debug 构建 `assembleDebug`（official） | 通过（`app-official-debug.apk`） |
+| 签名校验 `apksigner verify` | 通过（APK Signature Scheme v2）；debug 证书 DN `C=US, O=Android, CN=Android Debug`，证书 SHA-256 `72158d61d7ae35f1c3b256a46fc06025dfe788635078101a5e121fba6b8ea60b` |
+| APK 元数据 `aapt2` | package `com.focus.tomato`，versionCode 10 / versionName 1.2.7，minSdk 26，targetSdk 35，compileSdk 35，label「番茄专注」 |
+| Lint 检查 | 0 error / 47 warning（另 6 条 Information；警告构成与 v1.2.6 一致，无新增 error） |
+| 运行时验收（Android 15 / API 35 模拟器） | v1.0.0 基线 **19 / 19**、v1.1.0 首页快捷设置 **6 / 6** 回归通过；v1.2.0 新增验证通过：统计明细（近 7 天柱 / 近 30 天热力图 / 24 小时柱点击弹层，含日期、专注分钟、番茄数与逐条记录；空时段显示无记录）、兜底提醒（阶段运行中注册系统闹钟、完成/停止后取消、接收器发送高优先级 `timer_complete` 通知、提前触发保护与去重）；v1.2.1 修复验收：横屏下统计明细弹层可上下滚动到底部（关闭按钮可达）、跨天暂停后完成的专注记录按真实专注时长显示（明细展示完整跨天起止时间）；v1.2.2 修复验收：应用在后台（进程存活）时阶段自然完成会发出独立高优先级「阶段结束」通知（渠道 `timer_complete`、id 2001、importance 4），前台完成仍只有应用内提醒；连续阶段按结束时刻去重、各自都能提醒；「精确闹钟」引导横幅与设置页入口可用，授权后自动重新调度闹钟；v1.2.3 新增验证：设置页「数据」组的导出/导入入口可用，导出的 JSON 含设置、任务与全部专注记录（示例 4,779 字节 / 17 条记录）；卸载重装（模拟换机与版本回退）后导入同一文件可恢复设置、今日目标（5/8）、统计页（5 番茄 / 29 分钟 / 连续 2 天 / 累计 83 分钟 / 近 7 天 9 个番茄）与任务列表；损坏 JSON 与其他应用的备份会让导入安全失败并保留原数据；**v1.2.4 新增验证**：统计页右下角「手动添加」FAB 打开补记表单（空数据时也显示）；默认 1 分钟直接保存成功（未关联任务；今日 1 番茄 / 1 专注分钟、连续 1 天、累计 84 分钟），记录带「手动添加」徽章；先选 25 分钟仍用 13:28 时出现「结束时间不能晚于当前时间」并禁用保存，日期选择器置灰未来日期；改到昨天 21:20 并关联任务 Focus QA Task 后保存成功，任务进度 0/1 → 1 / 1，统计 今日 1 / 1 / 0、连续 2 天、累计 109 分钟、日均 18 分钟、近 7 天 2 个、近 30 天 12 个，点 7 日柱「二」明细显示 25 分钟与「手动添加」徽章；返回键取消表单不写入（记录数仍 20、手动 2）；导出的 JSON 含 2 条 `plannedMs=0` 的手动记录（任务 `completedPomodoros=1`）；卸载重装（模拟换机/回退）后导入备份完整恢复：设置单次专注 1 分钟、今日 1 / 1 / 0、累计 109 分钟、日均 18 分钟、近 7 天 2 个、近 30 天 12 个、任务 Focus QA Task 1 / 1、近期两条手动记录带「手动添加」徽章且未关联任务显示正常（v1.2.3 曾显示为 `null`，已修复）；**v1.2.5 新增验证**：列表中带「手动添加」徽章的记录有编辑图标、点击打开预填当前值的「编辑专注记录」表单，自动记录点击无反应；把 25 分钟改为 45 分钟后保存提示「已更新专注记录」，数据库 `duration_ms` 2700000、`planned_ms=0`，统计累计 109→129 分钟、日均 18→21 分钟（今日 1 / 1 / 0、近 7 天 2、近 30 天 12 不变）；在 7 日柱明细中点击手动记录进入编辑并解除任务关联，保存后明细自动重新打开显示「未关联任务 / 21:20 – 22:05 · 45 分钟 / 手动添加」，任务 Focus QA Task 1 / 1→0 / 1；重新关联则回 1 / 1；新建 Second Task 后把记录从 Focus QA Task 改为 Second Task，任务计数变为 Second Task 1 / 1、Focus QA Task 0 / 1；删除弹窗点「取消」留在表单且数据不变（20 条 / 手动 2 条），确认删除后提示「已删除专注记录」，数据库剩 19 条 / 手动 1 条，Second Task 0 / 1，统计连续 2→1 天、累计 129→84 分钟、日均 21→16 分钟、近 7 天 2→1 个、近 30 天 12→11 个，昨日明细显示「这段时间没有专注记录」；编辑后的导出 JSON（5,773 字节）含 `plannedMs=0`、45 分钟、关联 Focus QA Task 的手动记录，删除后重新导入该备份可完整恢复（20 条 / 手动 2 条、任务 1 / 1、今日 1 / 1 / 0、连续 2 天、累计 129 分钟、日均 21 分钟、近 7 天 2 个）；**v1.2.6 新增验证**：升级安装（保留 v1.2.5 数据）后统计页顶部主卡显示「2 小时 9 分钟」与「累计 129 分钟 · 13 个番茄 · 6 天有专注」，页头保留「连续 2 天」徽章；今日概览三色指标块显示 番茄数 1 / 专注分钟 1 / 完成任务 0，底部「日均 21 分钟」「最佳连续 2 天」；近 7 天柱顶显示 45 与 1 且今天高亮、近 30 天徽章「12 个番茄」且今天格带描边、24 小时分布徽章「峰值 13:00」；点近 7 天柱「二」仍能打开明细（专注 45 分钟 · 完成 1 个番茄 / Focus QA Task / 21:20 – 22:05 · 45 分钟 / 手动添加），点手动记录仍打开预填的「编辑专注记录」表单；从「手动添加」FAB 保存 1 分钟记录后主卡即时变为「2 小时 10 分钟」与「累计 130 分钟 · 14 个番茄 · 6 天有专注」，删除该记录后回到「2 小时 9 分钟」与「累计 129 分钟 · 13 个番茄 · 6 天有专注」；浅色、深色（系统夜间模式）与空态（清除数据后显示「0 分钟」主卡 + 空态引导，FAB 仍在）均显示正常；重新导入 v1.2.5 备份后主卡与各卡片数字恢复一致，任务页 Focus QA Task 仍为 1 / 1；番茄钟页与任务页沿用新光晕背景与新底部导航胶囊，无布局破损；全程无崩溃/ANR；**v1.2.7 新增验证**：升级安装（保留 v1.2.5 以来的 20 条 session、2 条手动记录与任务 Focus QA Task 1 / 1）后，设置页新增「浮窗」分组，初始「悬浮窗权限」显示「未授权」；点权限行进入系统「显示在其他应用上层」页面允许后返回，状态变为「已授权」，开启「常驻倒计时圆球」开关后前台服务启动、通知栏显示常驻通知「番茄专注 · 倒计时圆球 / 待机中 · 点按打开番茄专注」（渠道 `floating_orb` 重要性 LOW、无声音振动），应用在前台时不显示圆球；按 HOME 后右侧出现收起态圆球 231×231 px（88 dp），显示「专注 01:00」与进度环；点圆球展开 819×861 px 面板且完整在屏内（阶段标签、01:00、准备开始、进度条、未关联任务、周期点、开始 / 跳过 / 停止 / 打开应用与 X）；点开始进入专注中（倒计时走动、主按钮变暂停、周期点第 1 个高亮）；暂停后显示「已暂停 00:35」且主按钮变「继续」，继续后恢复；跳过进入短休息 04:58「休息中」绿色主题，停止后回到专注 01:00「准备开始」，通知同步退出休息态、服务仍在；点「打开应用」回到 MainActivity 并保留上次停留页面，圆球自动隐藏，再按 HOME 圆球重新出现并恢复锚点；把圆球从右侧拖到左侧后吸附到左边缘（窗口 frame (0, 1539) 231×231，展开面板在屏内 (0, 1224) 819×861），返回应用再回桌面位置保持，`floating_orb.xml` 中 `anchor_x_px=0`、`anchor_y_px=1539`；打开时钟 App 时圆球正常悬浮显示，打开系统 Settings 时 Android 强制隐藏非系统悬浮窗（窗口 visibility false，系统行为）；关闭开关后前台服务停止、通知移除、回到桌面不再出现圆球，开关状态持久化，重装后数据保留且开关关闭时不出现圆球；前台首页 / 统计 / 任务 / 设置页面与手动补记入口回归正常，数据未丢失，`logcat` crash buffer / dropbox crash / ANR 均无 com.focus.tomato 记录 |
+| 兼容性验收（Android 8.0 / API 26 模拟器） | 沿用 v1.0.0 验收结论 **5 / 5 项通过**：安装、冷启动渲染、前台服务通知、统计页时间格式化、无崩溃（历史基线，v1.2.7 未重跑） |
 
-**可直接安装的产物**：`dist/FocusTomato-v1.2.6.apk`（release 构建）。
+**可直接安装的产物**：`dist/FocusTomato-v1.2.7.apk`（official release 构建，2,326,591 字节，SHA-256 `A60B08F842DF767B0F51B06698453B05F8FCA2DE15BBF7FFDA56347D39BBF21B`；`dist/` 同时保留 v1.2.0–v1.2.6 历史版本）。
 
-详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)；基线截图位于 `docs/qa/`，v1.1.0 首页快捷设置截图位于 `docs/home-quick-settings/`，v1.2.0 统计明细与兜底提醒截图位于 `docs/qa/`（`stats_v120_*.png`、`alarm_fallback_notification.png`），v1.2.1 修复对比截图位于 `docs/qa/`（`stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`）；v1.2.2 后台结束提醒证据截图位于 `docs/qa/`（`v122_bg_notification.png`、`v122_break_notification.png`）；v1.2.3 数据备份与迁移截图位于 `docs/qa/`（`v123_settings_data.png`、`v123_import_confirm.png`、`v123_restored_stats.png`）；v1.2.4 手动补记截图位于 `docs/qa/`（`v124_manual_sheet.png`、`v124_manual_validation.png`、`v124_manual_saved.png`、`v124_manual_task_picker.png`、`v124_stats_top.png`、`v124_task_progress.png`、`v124_detail_manual.png`、`v124_empty_state_fab.png`、`v124_import_restored_stats.png`、`v124_import_recent.png`）；v1.2.5 手动记录编辑与删除截图位于 `docs/qa/`（`v125_recent_list_edit_hint.png`、`v125_edit_sheet.png`、`v125_edited_saved.png`、`v125_detail_reopened_after_edit.png`、`v125_delete_confirm.png`、`v125_stats_after_delete.png`、`v125_transfer_task_counts.png`、`v125_import_restored.png`、`v125_import_restored_stats.png`）；v1.2.6 统计页 UI 升级截图位于 `docs/qa/`（`v126_stats_top.png`、`v126_stats_charts.png`、`v126_stats_recent.png`、`v126_stats_dark_top.png`、`v126_stats_dark_charts.png`、`v126_stats_empty.png`、`v126_detail_sheet.png`、`v126_after_add.png`、`v126_timer_nav.png`）。
+详细验收过程、截图证据、统计口径对照与未覆盖项见 [docs/QA_REPORT.md](docs/QA_REPORT.md)；基线截图位于 `docs/qa/`，v1.1.0 首页快捷设置截图位于 `docs/home-quick-settings/`，v1.2.0 统计明细与兜底提醒截图位于 `docs/qa/`（`stats_v120_*.png`、`alarm_fallback_notification.png`），v1.2.1 修复对比截图位于 `docs/qa/`（`stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`）；v1.2.2 后台结束提醒证据截图位于 `docs/qa/`（`v122_bg_notification.png`、`v122_break_notification.png`）；v1.2.3 数据备份与迁移截图位于 `docs/qa/`（`v123_settings_data.png`、`v123_import_confirm.png`、`v123_restored_stats.png`）；v1.2.4 手动补记截图位于 `docs/qa/`（`v124_manual_sheet.png`、`v124_manual_validation.png`、`v124_manual_saved.png`、`v124_manual_task_picker.png`、`v124_stats_top.png`、`v124_task_progress.png`、`v124_detail_manual.png`、`v124_empty_state_fab.png`、`v124_import_restored_stats.png`、`v124_import_recent.png`）；v1.2.5 手动记录编辑与删除截图位于 `docs/qa/`（`v125_recent_list_edit_hint.png`、`v125_edit_sheet.png`、`v125_edited_saved.png`、`v125_detail_reopened_after_edit.png`、`v125_delete_confirm.png`、`v125_stats_after_delete.png`、`v125_transfer_task_counts.png`、`v125_import_restored.png`、`v125_import_restored_stats.png`）；v1.2.6 统计页 UI 升级截图位于 `docs/qa/`（`v126_stats_top.png`、`v126_stats_charts.png`、`v126_stats_recent.png`、`v126_stats_dark_top.png`、`v126_stats_dark_charts.png`、`v126_stats_empty.png`、`v126_detail_sheet.png`、`v126_after_add.png`、`v126_timer_nav.png`）；v1.2.7 常驻倒计时圆球与浮窗设置截图位于 `docs/qa/`（`v127_settings_floating.png`、`v127_orb_home.png`、`v127_orb_expanded.png`、`v127_orb_over_clock.png`）。
 
 > **签名说明**：当前构建环境的密钥生成被安全策略禁止，因此 `dist/` 中的 APK 使用 Android **debug 证书**签名（可正常安装调试，**不可上架应用商店**）。正式发布时，在工程根目录放置 `keystore.properties`（`storeFile` / `storePassword` / `keyAlias` / `keyPassword`）后重新执行 `tools\build.cmd -Task assembleRelease` 即可自动使用正式签名，无需修改代码。
