@@ -5,7 +5,7 @@
 | 项目 | 说明 |
 | --- | --- |
 | 应用名称 | 番茄专注（FocusTomato） |
-| 版本 | 1.2.8（versionCode 11） |
+| 版本 | 1.3.0（versionCode 12） |
 | 包名 | `com.focus.tomato` |
 | 支持系统 | Android 8.0 及以上（minSdk 26 / targetSdk 35 / compileSdk 35） |
 | 数据存储 | 全部保存在本机，无网络权限、无需登录 |
@@ -31,7 +31,15 @@
 - **首页就能调节奏**：不用进设置，首页即可修改单次专注时长，并在「按番茄数」与「按专注时长（分钟）」两种每日目标之间切换，改完立即生效、自动保存。
 - **看得见的成长**：统计页顶部用一张渐变主卡展示累计「总专注时长」（如 2 小时 9 分钟），下方是彩色今日概览、连续天数、近 7 天柱状图、近 30 天热力图与 24 小时专注分布，用数据告诉你时间花在了哪里。
 - **温暖而清晰的新界面（v1.2.6）**：统计页主卡采用珊瑚橙到暖杏色渐变，图标色块与胶囊徽章统一了各图表卡片；背景加入柔和的双层光晕，底部导航选中项整项高亮。浅色、深色与动态取色下都保持一致的层次。
-- **离开应用也能看到倒计时（v1.2.8）**：先在应用内开始计时（专注或休息），在「设置 → 浮窗」开启「常驻倒计时圆球」并授予「显示在其他应用上层」权限后，切到别的应用或回到桌面，屏幕边缘才会出现可拖动的番茄红橙圆球。圆球只在计时进行中（运行或已暂停）且应用退到后台时显示，**待机时不显示圆球，也不启动浮窗服务、不新增通知**；它并入计时前台服务，沿用唯一一条计时通知（id 1001），不新增浮窗通知。点开即可暂停 / 继续、跳过、停止或一键回到应用，松手自动贴边并记住位置；圆球按秒节流刷新（≤1 次/秒），关闭开关只会隐藏圆球，不中断计时，也不移除计时通知。
+- **后台圆球**。开启「常驻倒计时圆球」并授权后，首次开始计时再退到后台即可看到圆球。等待手动开始休息或下一轮专注时，圆球仍在。点「结束学习」退出，回到应用内则暂时隐藏。
+
+### v1.3.0 计时指南
+
+- **倒计时**仍可逐次调整。提前结束不计成绩。完成后自动记一个番茄。若关闭「自动开始休息」，可以开始休息，也可在 30 秒内选「继续专注」。超时从原结束时刻算起，结束后并入同一条记录，番茄数不增加。错过 30 秒仍可手动开始休息。
+- 在「设置 → 专注与休息」打开**连续正计时**。例如每轮 25 分钟，专注 55 分钟后结束，保留两个番茄和 50 分钟，最后 5 分钟舍弃。可单独打开每轮完成提醒。
+- **按比例休息**根据有效专注时长和单次专注、短休息的比例计算，长休息至少取原设定时长，最终受上限约束。**休息结束预提醒**仅在休息时长超过提前量时触发一次。
+- 在统计明细查看暂停次数、累计暂停、最长暂停和最长连续专注。旧记录没有暂停明细。
+
 - **可插拔的专属版扩展（v1.2.7）**：新增 `EditionExtension` 扩展点与 `official`（默认）/ 按需配置的 `custom` product flavor——公共正式版保持原界面与数据；专属版由外部目录在构建期注入首页、统计页顶部插槽与外观，不随公共仓库分发，也不影响正式版的默认行为。
 - **细节到位的体验**：4 种内置提示音与振动反馈、屏幕常亮开关、Material 3 番茄红主题（浅色/深色/跟随系统）、Android 12+ 动态取色、品牌自适应图标与启动页。
 
@@ -54,17 +62,17 @@
 | 关联任务 | 计时页可绑定一个当前任务，完成番茄时自动为该任务累计进度 |
 | 屏幕常亮 | 停留在番茄钟页面时可保持屏幕不熄灭 |
 
-### 浮窗（v1.2.8）
+### 浮窗（v1.3.0）
 
 | 能力 | 说明 |
 | --- | --- |
-| 按需显示（A 方案） | 只有「计时进行中（专注或休息，RUNNING 或 PAUSED）+ App 退到后台（桌面或其他应用）+ 开关开启 + 悬浮窗权限已授权」同时满足时才显示圆球；应用在前台不显示；**待机（IDLE）完全不显示圆球，也不启动浮窗服务、不新增通知**。先要在 App 内开始计时，再离开 App 才能看到圆球 |
-| 收起态 | 约 88 dp 的番茄红橙圆球（球体 68 dp），带进度环与「专注 / 短休息 / 长休息 + 剩余 mm:ss」；仅运行或暂停中的计时会显示，待机不显示 |
+| 按需显示（B 方案） | 开启「常驻倒计时圆球」并授权后，首次开始计时再退到后台即可看到圆球。等待手动开始休息或下一轮专注时，圆球仍在。点「结束学习」退出，回到应用内则暂时隐藏。 |
+| 收起态 | 显示阶段和时间，点圆球展开操作面板。 |
 | 拖动与吸附 | 按住圆球可拖动，松手自动吸附最近的左 / 右屏幕边缘；停靠位置（`anchor_x_px` / `anchor_y_px`）保存在本机 SharedPreferences `floating_orb.xml`，重启或再次显示时保持 |
 | 展开面板 | 点圆球展开面板：阶段标签（专注为番茄红、短休息绿色、长休息紫色系）、大号倒计时、状态文字（专注中 / 已暂停 / 休息中 / 休息已暂停 等）、进度条、当前关联任务（未关联时显示「未关联任务」）、周期圆点，以及四个圆形按钮：主按钮（暂停 / 继续）、跳过、停止、打开应用；右上角 X 收起。面板内容、样式与 v1.2.7 相同 |
-| 面板操作 | 主按钮随状态切换「暂停 / 继续」；「跳过」「停止」与首页计时控制等价（分别调用 `TimerManager` 的 `skip` / `stop`）；「打开应用」把应用带回前台并保持上次停留的页面，回到应用后圆球自动隐藏。`START` 动作仍保留在策略中，但 IDLE 不显示圆球，实际不会出现「开始」按钮 |
-| 单服务单通知 | 圆球并入原有 `TimerService`：全应用只有一条前台服务 `com.focus.tomato/.core.TimerService`（foregroundId 1001）和一条计时通知（id 1001，频道 `timer_ongoing`）。圆球复用这条计时通知，标题随状态显示「专注中 · mm:ss」「休息一下 · mm:ss」「已暂停 · mm:ss」等，**不新增独立浮窗通知**；v1.2.7 的 `FloatingOrbService`（id 1002、频道 `floating_orb`）与 `FloatingOrbManager` 已删除，升级后旧 `floating_orb` 频道会被 `TimerService` 自动删除（`mDeleted=true`）。PAUSED 时 `TimerService` 仍存活（圆球可见、通知为已暂停）；仅 IDLE 时释放 wake lock 并 `stopSelf` |
-| 开关语义 | 关闭「常驻倒计时圆球」只隐藏圆球，**不会中断进行中的计时，也不会移除正在进行的计时通知**；开启时若无悬浮窗权限，会提示并跳系统授权页，返回后若已授权自动开启；已有权限直接开启。空闲时本来就没有服务 / 通知。待机且开关关闭时没有前台服务，也没有计时通知 |
+| 面板操作 | 根据阶段提供开始、暂停、继续、停止等操作，等待时可结束学习。 |
+| 单服务单通知 | 共用 TimerService 和计时通知 1001，阶段间等待无需倒计时唤醒锁。 |
+| 开关语义 | 关闭浮窗不影响正在进行的计时。 |
 | 显示范围与限制 | 支持 Android 8.0（API 26）到 Android 15（API 35），窗口类型 `TYPE_APPLICATION_OVERLAY`；首次开启需在系统「显示在其他应用上层」页面手动授权。系统设置等极少数敏感系统页面会被 Android 强制隐藏非系统悬浮窗，属于系统行为 |
 | 性能与节流 | `FloatingOrbPolicy.orbRenderKey(state)` 由 phase / status / ceil(remainingMs/1000) / activeTaskId / activeTaskTitle / cycleIndex / cycleLength / phaseTotalMs 组成 key，圆球只在 key 变化时 `setState`（≤1 次/秒）；通知沿用 `TimerService` 既有秒级签名（≤1 次/秒），前台时不因浮窗刷新通知。实测 FOCUS RUNNING + 收起圆球在桌面时 `dumpsys gfxinfo` 10.02 秒仅 10 帧（≈1 fps，无 60 fps 循环） |
 | 恢复 | `TimerService` 保持原有 START_STICKY 行为；`TimerManager` 的 `syncForegroundService` / `initialize` 条件由「仅 RUNNING」放宽到「RUNNING 或 PAUSED」，保证暂停 / 恢复时前台服务与圆球不丢（Android 12+ 不允许从后台启动前台服务，恢复路径仍在应用回到前台时执行） |
@@ -108,7 +116,7 @@
 - 进程被系统回收后重新打开，应用根据本地快照补算离线流逝时间；已结束的阶段会被补录进统计（最多丢失约 5 秒快照窗口内的进度）。
 - **阶段结束兜底提醒**：阶段开始时会向系统 `AlarmManager` 注册到点闹钟（Android 12+ 有精确闹钟权限时用 `setExactAndAllowWhileIdle`，否则回退 `setAndAllowWhileIdle`，可能略有延迟）；到点由独立广播接收器发一条高优先级通知（渠道 `timer_complete`），不依赖应用进程里的 tick 是否还在运行。应用内正常处理完成事件时会取消闹钟并去重，避免重复提醒。
 - 兜底提醒依赖通知权限；Android 13+ 未授予通知权限时不会弹出提醒（计时与统计仍正常）。
-- 圆球不新增通知：圆球并入原有的 `TimerService` 前台服务，沿用唯一一条计时通知（id 1001，频道 `timer_ongoing`），不再有独立的浮窗通知或 `floating_orb` 频道（升级后旧频道会被自动删除）。关闭「常驻倒计时圆球」开关只隐藏圆球，进行中的计时与计时通知继续；待机时没有前台服务，也没有计时通知。Android 13+ 需通知权限才能看到计时通知。
+- 浮窗复用原计时服务和通知。开启「常驻倒计时圆球」并授权后，首次开始计时再退到后台即可看到圆球。等待手动开始休息或下一轮专注时，圆球仍在。点「结束学习」退出，回到应用内则暂时隐藏。
 
 ### 数据
 
@@ -217,7 +225,7 @@ pomodoro-android/
 - **快照与补录**：计时状态周期性落本地快照，进程被回收后恢复时先补算离线流逝；若阶段在离线期间已结束，会补录会话记录并按去重规则避免重复统计。
 - **纯逻辑可测试**：`TimerEngine` 与 `StatsCalculator` 不依赖 Android API，计时状态机、统计口径可直接用 JUnit 单测覆盖。
 - **统计口径明确**：番茄数只统计自然完成的专注会话；跳过会留下一条「未完成」记录并计入专注分钟，停止 / 重置不产生记录；专注分钟按会话实际时长累计并向下取整到分钟。
-- **离屏圆球按需显示、并入计时服务（v1.2.8，A 方案）**：浮窗显隐由纯逻辑 `FloatingOrbPolicy` 决策——`isSessionActive(status)` 只有 RUNNING / PAUSED 为真，`shouldShowOverlay(enabled, overlayGranted, appInForeground, status)` 要求「计时进行中 + 开关开启 + 悬浮窗已授权 + 应用在后台」，`shouldKeepServiceAlive(enabled, overlayGranted)` 决定是否续用前台服务。待机（IDLE）时不显示圆球、不启动浮窗服务、不新增通知。v1.2.7 的 `FloatingOrbService`（id 1002、频道 `floating_orb`）与 `FloatingOrbManager` 已删除，`AppContainer` 不再持有 `floatingOrbManager`，`AndroidManifest` 不再声明浮窗服务（仅保留 `.core.TimerService` 前台服务）；圆球改由唯一的 `TimerService`（`com.focus.tomato/.core.TimerService`，foregroundId 1001）持有 `FloatingOrbOverlay`（管理 `WindowManager` 窗口的 show / updateState / hide / release）并在 `onDestroy` 释放。`TimerService` 现在 combine(`timer.state`, `app.appInForeground`, `settingsRepository.settings`) 驱动圆球，`TomatoApp.appInForeground` 沿用；服务只保留一条计时通知（id 1001，频道 `timer_ongoing`），旧 `floating_orb` 频道在升级后由 `TimerService` 自动删除。`TimerManager` 的 `syncForegroundService` / `initialize` 条件由「仅 RUNNING」放宽为「RUNNING 或 PAUSED」，暂停期间服务仍存活（`PAUSED` 时不 `stopSelf`，仅 `IDLE` 释放 wake lock 并 `stopSelf`）。为避免高频刷新，`FloatingOrbPolicy.orbRenderKey(state)` 对 phase / status / ceil(remainingMs/1000) / activeTaskId / activeTaskTitle / cycleIndex / cycleLength / phaseTotalMs 组成 key，圆球只在 key 变化时 `setState`（≤1 次/秒）；通知沿用原有秒级签名（≤1 次/秒）。圆球与面板由自定义 View 直接绘制，触摸事件映射到 `TimerManager` 的 `pause` / `resume` / `skip` / `stop`（`START` 策略保留，但 IDLE 不显示圆球）。
+- **后台圆球**。FloatingOrbPolicy 结合 learning 标记区分两种 IDLE 状态。开启「常驻倒计时圆球」并授权后，首次开始计时再退到后台即可看到圆球。等待手动开始休息或下一轮专注时，圆球仍在。点「结束学习」退出，回到应用内则暂时隐藏。
 - **构建期可插拔（v1.2.7）**：`EditionExtension` 定义 `HomeRoute`、`StatsHeaderSlot`（由 `statsHeaderEnabled` 控制，默认关闭）与 `AppChrome(route): EditionAppChrome?` 扩展点，`official` flavor 的 `EditionHooks` 全部采用默认实现，因此正式版界面与行为不变；公共代码只在 `FocusTomatoApp.kt` 与 `StatsScreen.kt` 调用这些扩展点。`custom` flavor 仅当 `-PcustomEditionDir=<dir>` 提供外部目录时才创建，外部源码 / 资源 / assets 不进入公共仓库。
 
 ---
@@ -281,7 +289,7 @@ tools\build.cmd -Task clean
 | official Release | `app/build/outputs/apk/official/release/app-official-release.apk` |
 | custom Release（仅本地专属版构建） | `app/build/outputs/apk/custom/release/app-custom-release.apk` |
 
-`dist/FocusTomato-v1.2.8.apk` 是 official Release 产物的交付副本。首次构建需要下载 Gradle/AGP/Compose 依赖，耗时较长；后续增量构建会快很多。
+`dist/FocusTomato-v1.3.0.apk` 是 official Release 产物的交付副本。首次构建需要下载 Gradle/AGP/Compose 依赖，耗时较长；后续增量构建会快很多。
 
 > 本机 PowerShell 执行策略会拦截未签名 `.ps1`，因此请始终使用 `tools\build.cmd`（等价于 `powershell -ExecutionPolicy Bypass -File tools\build.ps1`）。
 
@@ -382,6 +390,7 @@ adb shell am start -n com.focus.tomato/.MainActivity
 | 1.2.6 | 9 | 统计页 UI 升级：新增「总专注时长」渐变主卡（如 2 小时 9 分钟，副文案为累计分钟 / 番茄数 / 有专注天数）；今日概览改为三色指标块并显示日期、日均与最佳连续；近 7 天改柱顶带数值的柱状图、热力格与 24 小时分布细节升级；共享背景加入双层暖色光晕，底部导航选中项改为整项胶囊。仅界面与展示变化，统计口径、交互与数据格式不变 |
 | 1.2.7 | 10 | 新增「常驻倒计时圆球」：设置 → 浮窗授权后，切到其他应用 / 桌面时显示可拖动的倒计时圆球，支持开始 / 暂停 / 继续、跳过、停止、打开应用与贴边位置记忆；备份设置新增 `floatingOrbEnabled`（旧备份默认 `false`），数据库结构不变。新增构建期可插拔的 `edition` flavor 与 `EditionExtension` 扩展点（`official` 默认 / `custom` 由外部目录注入），正式版界面与行为不变。注：v1.2.7 中「待机也显示圆球、独立浮窗前台服务与独立浮窗通知」的行为已被 v1.2.8 的 A 口径取代 |
 | 1.2.8 | 11 | 圆球浮窗按 A 方案优化：仅在计时进行中（RUNNING / PAUSED）且 App 退到后台、开关开启且已授权时显示；待机（IDLE）不显示圆球、不启动浮窗服务、不新增通知。浮窗并入原有 `TimerService`，删除 `FloatingOrbService` 与 `FloatingOrbManager`，全应用只保留一条前台服务（foregroundId 1001）与一条计时通知（id 1001，频道 `timer_ongoing`），旧 `floating_orb` 频道自动清理。圆球按 render key 节流（≤1 次/秒），实测约 1 fps；关闭开关只隐藏圆球，不中断计时也不移除计时通知。版本 1.2.8 / versionCode 11，数据库与备份 schema 仍为 1；构建期可插拔扩展点保持不变 |
+| 1.3.0 | 12 | 阶段等待保留圆球，支持超时专注、连续正计时、暂停明细、按比例休息和休息预提醒。 |
 
 ---
 
@@ -399,7 +408,11 @@ adb shell am start -n com.focus.tomato/.MainActivity
   ```
 ---
 
-## 12. 验证与交付（v1.2.8）
+## 12. 验证与交付
+
+[v1.3.0 安装包](dist/FocusTomato-v1.3.0.apk) · [验收记录](docs/QA_REPORT.md)
+
+### v1.2.8 历史验收
 
 本版本已完成构建、单元测试与 Android 运行时（模拟器）验收：
 

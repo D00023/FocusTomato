@@ -70,7 +70,7 @@ class TaskRepositoryImpl(private val database: FocusDatabase) : TaskRepository {
             val db = database.writableDatabase
             db.update(
                 DbSchema.TABLE_TASKS,
-                task.toContentValues(),
+                task.toContentValues().apply { remove(DbSchema.COL_COMPLETED_POMODOROS) },
                 "${DbSchema.COL_ID} = ?",
                 arrayOf(task.id.toString()),
             )
@@ -109,19 +109,13 @@ class TaskRepositoryImpl(private val database: FocusDatabase) : TaskRepository {
         }
     }
 
-    override suspend fun incrementCompletedPomodoros(id: Long, delta: Int) {
-        withContext(Dispatchers.IO) {
-            val db = database.writableDatabase
-            // MAX(0, ...) 防御：已完成番茄数不允许被减成负数。
-            db.execSQL(
-                "UPDATE ${DbSchema.TABLE_TASKS} " +
-                    "SET ${DbSchema.COL_COMPLETED_POMODOROS} = " +
-                    "MAX(0, ${DbSchema.COL_COMPLETED_POMODOROS} + ?) " +
-                    "WHERE ${DbSchema.COL_ID} = ?",
-                arrayOf<Any>(delta, id),
-            )
-            publish(db)
-        }
+    /** 在调用方写入会话的同一事务中更新进度。 */
+    internal fun changeProgress(db: SQLiteDatabase, id: Long?, delta: Int) {
+        if (id == null) return
+        db.execSQL(
+            "UPDATE tasks SET completed_pomodoros = MAX(0, completed_pomodoros + ?) WHERE id = ?",
+            arrayOf<Any>(delta, id),
+        )
     }
 
     override suspend fun get(id: Long): TaskItem? = withContext(Dispatchers.IO) {
@@ -135,6 +129,7 @@ class TaskRepositoryImpl(private val database: FocusDatabase) : TaskRepository {
     }
 
     /** IO 线程内查询整表并发布快照；查询失败只记录日志，不影响已经完成的写入。 */
+    @Synchronized
     private fun publish(db: SQLiteDatabase) {
         runCatching {
             state.value = db.rawQuery(
@@ -150,19 +145,7 @@ class TaskRepositoryImpl(private val database: FocusDatabase) : TaskRepository {
     }
 
     private suspend fun refreshQuietly() {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                state.value = database.readableDatabase.rawQuery(
-                    "SELECT ${DbSchema.TASK_COLUMNS} FROM ${DbSchema.TABLE_TASKS} " +
-                        "ORDER BY ${DbSchema.TASK_ORDER_BY}",
-                    null,
-                ).use { cursor ->
-                    buildList {
-                        while (cursor.moveToNext()) add(cursor.toTaskItem())
-                    }
-                }
-            }.onFailure { Log.e(TAG, "预加载任务列表失败", it) }
-        }
+        withContext(Dispatchers.IO) { publish(database.readableDatabase) }
     }
 
     private companion object {

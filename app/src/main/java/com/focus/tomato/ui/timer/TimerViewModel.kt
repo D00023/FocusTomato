@@ -56,6 +56,8 @@ class TimerViewModel(
 
     fun start() = guard { timer.start() }
 
+    fun startOvertime() = guard { timer.startOvertime() }
+
     fun pause() = guard { timer.pause() }
 
     fun resume() = guard { timer.resume() }

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="timing_group">专注与休息</string>
+    <string name="timing_continuous">连续正计时</string>
+    <string name="timing_continuous_desc">每满一个番茄自动记一次，继续向上计时。结束时舍弃未满的一段。切换模式从下次专注生效。</string>
+    <string name="timing_milestone">每个番茄完成时提醒</string>
+    <string name="timing_milestone_desc">连续正计时每完成一个番茄时轻声或振动提示，遵循提醒设置。</string>
+    <string name="timing_proportional">按比例休息</string>
+    <string name="timing_proportional_desc">按本次有效时长和单次专注、短休息的比例计算。遇到长休息至少取设定时长，均受上限限制。</string>
+    <string name="timing_limit">按比例休息上限</string>
+    <string name="timing_warning">休息结束预提醒</string>
+    <string name="timing_warning_desc">仅在休息时长超过提前量时提醒一次，使用已开启的提示音和振动。</string>
+    <string name="timing_lead">提前提醒</string>
+    <string name="timing_seconds">秒</string>
+    <string name="timing_lead_value">%1$d 秒</string>
+    <string name="timing_extend">继续专注</string>
+    <string name="timing_offer">继续专注（%1$d 秒）</string>
+    <string name="timing_break_wait">等待休息</string>
+    <string name="timing_overtime">超时专注</string>
+    <string name="timing_stop_overtime">结束后将超时时长计入刚完成的番茄，随后进入休息。</string>
+    <string name="timing_stop_continuous">已完成 %1$d 个番茄。本段已专注 %2$s，距离下个番茄还剩 %3$s。结束将舍弃本段。</string>
+    <string name="timing_blocks">已完成 %1$d 个 · 本段剩余 %2$s</string>
+    <string name="timing_extension_total">累计专注 %1$s</string>
+    <string name="timing_summary">暂停 %1$d 次 · 共 %2$s\n最长暂停 %3$s · 最长连续 %4$s</string>
+    <string name="timing_pause_interval">%1$s 至 %2$s · %3$s</string>
+    <string name="timing_extra">超时 +%1$s</string>
+    <string name="timing_saved">已完成 %1$d 个番茄</string>
+    <string name="timing_end">结束学习</string>
+    <string name="timing_focus_wait">等待专注</string>
+    <string name="timing_end_confirm">结束本次学习并关闭计时浮窗？已完成的番茄会保留。</string>
+</resources>

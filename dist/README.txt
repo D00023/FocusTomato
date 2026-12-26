@@ -1,19 +1,21 @@
-番茄专注 FocusTomato v1.2.8
+番茄专注 FocusTomato v1.3.0
 ===========================
 
 包名        : com.focus.tomato
-版本        : versionName 1.2.8 / versionCode 11
+版本        : versionName 1.3.0 / versionCode 12
 系统要求    : Android 8.0 (API 26) 及以上（minSdk 26 / targetSdk 35 / compileSdk 35）
-文件        : FocusTomato-v1.2.8.apk（历史版本：v1.2.0 / v1.2.1 / v1.2.2 / v1.2.3 / v1.2.4 / v1.2.5 / v1.2.6 / v1.2.7）
-大小        : 2322679 字节
-SHA-256     : 72E6109C047CF353872BF550E75910BD7918010555E43A769EBAF45FDB9C52E5
+文件        : FocusTomato-v1.3.0.apk
+大小        : 2350983 字节
+SHA-256     : 3FCD52CD41AFF9606EEA0EA609E094A660EA38CA5AEA0DF6AE776CA44D4F109E
 签名        : Android Debug 证书（APK Signature Scheme v2 通过；可安装调试，不可上架；正式发布请配置 keystore.properties 后重打包）
 
 安装
 ----
-adb install -r FocusTomato-v1.2.8.apk
+adb install -r FocusTomato-v1.3.0.apk
 或在手机上直接打开 APK 安装（需允许安装未知来源应用）。
-升级安装（-r）会保留原有数据与设置（从 v1.2.7 / versionCode 10 覆盖升级到 v1.2.8 / versionCode 11 已实测，历史数据保留）。
+v1.3.0 新增连续正计时、超时专注、暂停明细、按比例休息与休息预提醒。
+开启「常驻倒计时圆球」并授权后，首次开始计时再退到后台即可看到圆球。等待手动开始休息或下一轮专注时，圆球仍在。点「结束学习」退出，回到应用内则暂时隐藏。
+详见 docs/QA_REPORT.md。以下为历史版本记录。
 
 v1.2.8 更新内容（圆球浮窗按需显示 · 并入计时服务 · 1Hz 节流）
 ----------------------------------------------------------

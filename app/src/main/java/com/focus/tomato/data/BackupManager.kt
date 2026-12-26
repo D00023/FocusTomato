@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
-import android.util.Log
 import com.focus.tomato.data.db.DbSchema
 import com.focus.tomato.data.db.FocusDatabase
 import com.focus.tomato.data.db.toContentValues
@@ -37,7 +36,7 @@ import org.json.JSONObject
  *   统计结果与导出前完全一致；
  * - **事务写入**：清空旧数据与写入新数据在同一个 SQLite 事务里，失败不会留下半套数据；
  * - **容错**：设置字段逐个缺失回退默认值并统一过 [SettingsClamp]；单条任务/记录缺字段或
- *   时间非法时跳过该条（计入 [ImportSummary.skipped]）而不是整体失败。
+ *   时间非法时中止导入，避免无效备份覆盖完整历史。
  */
 class BackupManager(
     context: Context,
@@ -88,11 +87,15 @@ class BackupManager(
             throw BackupException("备份文件格式版本不支持（$schemaVersion），请使用同版本或更新版本的 App 导入")
         }
 
+        if (root.optJSONArray(FIELD_TASKS) == null || root.optJSONArray(FIELD_SESSIONS) == null) {
+            throw BackupException("备份缺少任务或专注记录，已取消导入")
+        }
         val settings = parseSettings(root.optJSONObject(FIELD_SETTINGS))
         val tasks = parseTasks(root.optJSONArray(FIELD_TASKS))
         val sessions = parseSessions(root.optJSONArray(FIELD_SESSIONS))
         val skipped = (tasks.skipped + sessions.skipped)
 
+        if (skipped > 0) throw BackupException("备份中有 $skipped 条无效数据，已取消导入")
         val db = database.writableDatabase
         db.beginTransaction()
         try {
@@ -138,11 +141,7 @@ class BackupManager(
         tasks.forEach { task ->
             val values: ContentValues = task.toContentValues()
             values.put(DbSchema.COL_ID, task.id)
-            runCatching { db.insertOrThrow(DbSchema.TABLE_TASKS, null, values) }
-                .onFailure {
-                    Log.w(TAG, "跳过 id=${task.id} 的任务：${it.message}")
-                    return@forEach
-                }
+            db.insertOrThrow(DbSchema.TABLE_TASKS, null, values)
             ids += task.id
         }
         return ids
@@ -154,8 +153,7 @@ class BackupManager(
             val resolvedTaskId = session.taskId?.takeIf { it in taskIds }
             val values = session.toContentValues(resolvedTaskId)
             values.put(DbSchema.COL_ID, session.id)
-            runCatching { db.insertOrThrow(DbSchema.TABLE_SESSIONS, null, values) }
-                .onFailure { Log.w(TAG, "跳过 id=${session.id} 的专注记录：${it.message}") }
+            db.insertOrThrow(DbSchema.TABLE_SESSIONS, null, values)
         }
     }
 
@@ -183,6 +181,11 @@ class BackupManager(
             dailyGoalMinutes = json.optInt(KEY_DAILY_GOAL_MINUTES, defaults.dailyGoalMinutes),
             themeMode = parseThemeMode(json.optStringOrNull(KEY_THEME_MODE)),
             dynamicColor = json.optBoolean(KEY_DYNAMIC_COLOR, defaults.dynamicColor),
+            continuousFocus = json.optBoolean("continuousFocus", defaults.continuousFocus),
+            milestoneAlert = json.optBoolean("milestoneAlert", defaults.milestoneAlert),
+            proportionalBreak = json.optBoolean("proportionalBreak", defaults.proportionalBreak),
+            breakLimitMinutes = json.optInt("breakLimitMinutes", defaults.breakLimitMinutes),
+            breakWarningSeconds = json.optInt("breakWarningSeconds", defaults.breakWarningSeconds),
             floatingOrbEnabled = json.optBoolean(KEY_FLOATING_ORB_ENABLED, defaults.floatingOrbEnabled),
         )
         return SettingsClamp.apply(settings)
@@ -242,6 +245,7 @@ class BackupManager(
                 endedAt = endedAt,
                 durationMs = obj.optLong(KEY_DURATION_MS, endedAt - startedAt).coerceAtLeast(0L),
                 plannedMs = obj.optLong(KEY_PLANNED_MS, 0L).coerceAtLeast(0L),
+                trace = obj.optJSONObject("trace").readTrace(),
                 completed = obj.optBoolean(KEY_COMPLETED, false),
             )
         }
@@ -273,7 +277,6 @@ class BackupManager(
     private data class ParsedItems<T>(val items: List<T>, val skipped: Int)
 
     private companion object {
-        const val TAG = "BackupManager"
 
         /** 备份文件身份标记，避免把别的 JSON 误导入。 */
         const val APP_ID = "focus_tomato"
@@ -342,6 +345,11 @@ private fun AppSettings.toJson(): JSONObject = JSONObject().apply {
     put("dailyGoalMinutes", dailyGoalMinutes)
     put("themeMode", themeMode.name)
     put("dynamicColor", dynamicColor)
+    put("continuousFocus", continuousFocus)
+    put("milestoneAlert", milestoneAlert)
+    put("proportionalBreak", proportionalBreak)
+    put("breakLimitMinutes", breakLimitMinutes)
+    put("breakWarningSeconds", breakWarningSeconds)
     put("floatingOrbEnabled", floatingOrbEnabled)
 }
 
@@ -365,6 +373,7 @@ private fun FocusSession.toJson(): JSONObject = JSONObject().apply {
     put("endedAt", endedAt)
     put("durationMs", durationMs)
     put("plannedMs", plannedMs)
+    put("trace", trace.toJson())
     put("completed", completed)
 }
 

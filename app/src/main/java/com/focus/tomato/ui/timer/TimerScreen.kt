@@ -144,7 +144,7 @@ private fun TimerScreen(
     onOpenSettings: () -> Unit,
 ) {
     var showTaskPicker by rememberSaveable { mutableStateOf(false) }
-    var showStopDialog by rememberSaveable { mutableStateOf(false) }
+    var showStopDialog by rememberSaveable(state.phase, state.overtime, state.learning) { mutableStateOf(false) }
     var showGoalEditor by rememberSaveable { mutableStateOf(false) }
     var showFocusDurationEditor by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -172,9 +172,21 @@ private fun TimerScreen(
                     status = state.status,
                 ) {
                     RingCenterContent(
-                        phaseLabel = stringResource(phaseLabelRes(state.phase)),
-                        timeText = formatClock(state.remainingMs),
-                        statusText = statusText(state),
+                        phaseLabel = stringResource(when {
+                            state.overtime -> R.string.timing_overtime
+                            state.continuous -> R.string.timing_continuous
+                            else -> phaseLabelRes(state.phase)
+                        }),
+                        timeText = state.clockText,
+                        statusText = when {
+                            state.isRunning && state.continuous -> stringResource(
+                                R.string.timing_blocks, state.finishedBlocks, formatClock(state.remainingMs),
+                            )
+                            state.isRunning && state.overtime -> stringResource(
+                                R.string.timing_extension_total, formatClock(state.activeElapsedMs),
+                            )
+                            else -> statusText(state)
+                        },
                         cycleIndex = state.cycleIndex,
                         cycleLength = state.cycleLength,
                         phaseColor = phaseStart,
@@ -183,6 +195,16 @@ private fun TimerScreen(
             }
 
             Spacer(Modifier.height(18.dp))
+            if (state.hasOffer) {
+                PrimaryPillButton(
+                    text = stringResource(R.string.timing_offer, state.offerSeconds),
+                    onClick = viewModel::startOvertime,
+                    icon = Icons.Rounded.PlayArrow,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 48.dp,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
             TimerControls(
                 state = state,
                 onStart = viewModel::start,
@@ -192,6 +214,14 @@ private fun TimerScreen(
                 onReset = viewModel::resetPhase,
                 onStopRequested = { showStopDialog = true },
             )
+            if (state.learning && state.isIdle) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (state.phase.isBreak) {
+                        TextButton(onClick = viewModel::skip) { Text(stringResource(R.string.ui_action_skip_break)) }
+                    }
+                    TextButton(onClick = { showStopDialog = true }) { Text(stringResource(R.string.timing_end)) }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             FocusDurationQuickRow(
                 minutes = settings.focusMinutes,
@@ -227,10 +257,20 @@ private fun TimerScreen(
         )
     }
 
-    if (showStopDialog) {
+    if (showStopDialog && state.learning) {
         ConfirmDialog(
             title = stringResource(R.string.ui_stop_dialog_title),
-            message = stringResource(R.string.ui_stop_dialog_message),
+            message = when {
+                state.isIdle -> stringResource(R.string.timing_end_confirm)
+                state.overtime -> stringResource(R.string.timing_stop_overtime)
+                state.continuous -> stringResource(
+                    R.string.timing_stop_continuous,
+                    state.finishedBlocks,
+                    formatClock(state.activeElapsedMs / 1000 * 1000),
+                    formatClock(state.remainingMs),
+                )
+                else -> stringResource(R.string.ui_stop_dialog_message)
+            },
             confirmText = stringResource(R.string.ui_stop_dialog_confirm),
             onConfirm = {
                 viewModel.stop()
@@ -488,14 +528,16 @@ private fun TimerControls(
                     modifier = Modifier.weight(1f),
                     height = 60.dp,
                 )
-                FocusIconButton(
-                    icon = Icons.Rounded.SkipNext,
-                    contentDescription = stringResource(R.string.ui_cd_skip),
-                    onClick = onSkip,
-                    size = 60.dp,
-                    containerColor = colors.tintSurface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                )
+                if (!state.continuous && !state.overtime) {
+                    FocusIconButton(
+                        icon = Icons.Rounded.SkipNext,
+                        contentDescription = stringResource(R.string.ui_cd_skip),
+                        onClick = onSkip,
+                        size = 60.dp,
+                        containerColor = colors.tintSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 FocusIconButton(
                     icon = Icons.Rounded.Stop,
                     contentDescription = stringResource(R.string.ui_cd_stop),
@@ -520,10 +562,11 @@ private fun TimerControls(
                     modifier = Modifier.weight(1f),
                     height = 60.dp,
                 )
+                val finish = state.overtime || state.continuous
                 FocusIconButton(
-                    icon = Icons.Rounded.Refresh,
-                    contentDescription = stringResource(R.string.ui_cd_reset),
-                    onClick = onReset,
+                    icon = if (finish) Icons.Rounded.Stop else Icons.Rounded.Refresh,
+                    contentDescription = stringResource(if (finish) R.string.ui_cd_stop else R.string.ui_cd_reset),
+                    onClick = if (finish) onStopRequested else onReset,
                     size = 60.dp,
                     containerColor = colors.tintSurface,
                     contentColor = MaterialTheme.colorScheme.onSurface,

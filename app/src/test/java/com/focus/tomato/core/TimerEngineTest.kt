@@ -20,6 +20,104 @@ import org.junit.Test
  */
 class TimerEngineTest {
 
+    @Test
+    fun learningSurvivesBothWaitsAndRestoreUntilStop() {
+        val clock = FakeClock()
+        val settings = AppSettings(autoStartBreaks = false, autoStartFocus = false)
+        val engine = newEngine(clock, settings)
+        assertFalse(engine.state.learning)
+        runFocusToCompletion(engine, clock)
+        assertTrue(engine.state.hasOffer)
+        clock.advance(30_000)
+        engine.tick()
+        assertTrue(engine.state.isIdle && engine.state.learning)
+        assertFalse(engine.state.hasOffer)
+        engine.startOvertime()
+        assertTrue(engine.state.phase.isBreak)
+        val restored = newEngine(clock, settings)
+        restored.restore(engine.snapshot(clock.wall, clock.mono), clock.mono, clock.wall)
+        assertTrue(restored.state.learning)
+        restored.start()
+        clock.advance(shortMs)
+        restored.tick()
+        assertEquals(Phase.FOCUS, restored.state.phase)
+        assertTrue(restored.state.isIdle && restored.state.learning)
+        assertFalse(restored.tick().stateChanged)
+        restored.stop()
+        assertFalse(restored.state.learning)
+    }
+
+    @Test
+    fun overtimeReusesOriginalSessionAndCountsFromDeadline() {
+        val clock = FakeClock()
+        val engine = newEngine(clock, AppSettings(proportionalBreak = true))
+        val first = runFocusToCompletion(engine, clock)
+        clock.advance(20_000L)
+        engine.startOvertime()
+        assertEquals("+00:20", engine.state.clockText)
+        clock.advance(280_000L)
+        val extra = engine.stop()!!
+        assertEquals(first.trace.token, extra.trace.token)
+        assertTrue(extra.extension)
+        assertEquals(1_800_000L, extra.durationMs)
+        assertEquals(360_000L, engine.state.remainingMs)
+        assertEquals(1, engine.state.cycleIndex)
+        assertFalse(engine.state.hasOffer)
+    }
+
+    @Test
+    fun continuousRestoresAcrossMultipleBoundariesAndDiscardsRemainder() {
+        val clock = FakeClock()
+        val settings = AppSettings(continuousFocus = true, proportionalBreak = true)
+        val original = newEngine(clock, settings)
+        original.start()
+        val saved = original.snapshot(clock.wall, clock.mono)
+        clock.advance(68 * 60_000L)
+        val engine = newEngine(clock, settings)
+        val first = engine.restore(saved, clock.mono, clock.wall).completion!!
+        val second = engine.tick().completion!!
+        assertTrue(first.trace.token != second.trace.token)
+        assertEquals(first.endedAtWallMs, second.startedAtWallMs)
+        assertEquals("68:00", engine.state.clockText)
+        assertEquals(2, engine.state.finishedBlocks)
+        assertNull(engine.stop())
+        assertEquals(600_000L, engine.state.remainingMs)
+    }
+
+    @Test
+    fun earlyStopGetsNoCredit() {
+        val clock = FakeClock()
+        val engine = newEngine(clock, AppSettings(continuousFocus = true))
+        engine.start()
+        clock.advance(300_000L)
+        assertNull(engine.stop())
+        assertFalse(engine.state.learning)
+    }
+
+    @Test
+    fun pausedRecoveryPreservesActualDurationAndWarningIsOnceOnly() {
+        val clock = FakeClock()
+        val settings = AppSettings(breakWarningSeconds = 30)
+        val engine = newEngine(clock, settings)
+        engine.start()
+        clock.advance(60_000L)
+        engine.pause()
+        val saved = engine.snapshot(clock.wall, clock.mono)
+        clock.advance(50_000L)
+        val restored = newEngine(clock, settings)
+        restored.restore(saved, clock.mono, clock.wall)
+        restored.resume()
+        clock.advance(focusMs - 60_000L)
+        val event = restored.tick().completion!!
+        assertEquals(50_000L, event.trace.pauses.single().durationMs)
+        assertEquals(focusMs - 60_000L, event.trace.longestRun(focusMs))
+        assertFalse(restored.takeBreakWarning())
+        clock.advance(shortMs - 30_000L)
+        restored.tick()
+        assertTrue(restored.takeBreakWarning())
+        assertFalse(restored.takeBreakWarning())
+    }
+
     private val focusMs = AppSettings.DEFAULTS.focusDurationMs()
     private val shortMs = AppSettings.DEFAULTS.shortBreakDurationMs()
     private val longMs = AppSettings.DEFAULTS.longBreakDurationMs()

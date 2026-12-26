@@ -75,6 +75,7 @@ import com.focus.tomato.R
 import com.focus.tomato.domain.FocusDurationFormat
 import com.focus.tomato.edition.EditionHooks
 import com.focus.tomato.domain.model.FocusSession
+import com.focus.tomato.domain.model.formatClock
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.StatsSummary
 import com.focus.tomato.ui.components.BrandCard
@@ -1050,6 +1051,9 @@ private fun DetailSessionRow(session: FocusSession, onEditManual: (() -> Unit)?)
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (isFocus && session.trace.token != null) {
+                    SessionTimingDetail(session)
+                }
             }
             Spacer(Modifier.width(8.dp))
             PillBadge(
@@ -1082,6 +1086,38 @@ private fun DetailSessionRow(session: FocusSession, onEditManual: (() -> Unit)?)
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SessionTimingDetail(session: FocusSession) {
+    val pauses = session.trace.pauses
+    val text = buildList {
+        if (session.trace.continuous) add(stringResource(R.string.timing_continuous))
+        if (session.durationMs > session.plannedMs) {
+            add(stringResource(R.string.timing_extra, formatClock(session.durationMs - session.plannedMs)))
+        }
+        if (pauses.isNotEmpty()) {
+            add(stringResource(
+                R.string.timing_summary, pauses.size,
+                formatClock(pauses.sumOf { it.durationMs }),
+                formatClock(pauses.maxOf { it.durationMs }),
+                formatClock(session.trace.longestRun(session.durationMs)),
+            ))
+            for (pause in pauses) {
+                add(stringResource(
+                    R.string.timing_pause_interval, formatDateTimeLabel(pause.start),
+                    formatDateTimeLabel(pause.end), formatClock(pause.durationMs),
+                ))
+            }
+        }
+    }
+    if (text.isNotEmpty()) {
+        Text(
+            text = text.joinToString("\n"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

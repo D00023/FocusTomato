@@ -27,8 +27,8 @@ android {
         applicationId = "com.focus.tomato"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.2.8"
+        versionCode = 12
+        versionName = "1.3.0"
     }
 
     flavorDimensions += "edition"

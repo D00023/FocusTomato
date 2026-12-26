@@ -54,6 +54,8 @@ object SettingsClamp {
             DAILY_GOAL_MINUTES_MIN,
             DAILY_GOAL_MINUTES_MAX,
         ),
+        breakLimitMinutes = settings.breakLimitMinutes.coerceIn(1, 120),
+        breakWarningSeconds = settings.breakWarningSeconds.coerceIn(0, 600),
         soundId = if (settings.soundId in AppSettings.SOUND_IDS) {
             settings.soundId
         } else {

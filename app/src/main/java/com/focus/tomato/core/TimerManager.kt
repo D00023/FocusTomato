@@ -14,7 +14,6 @@ import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
 import com.focus.tomato.domain.repository.SessionRepository
 import com.focus.tomato.domain.repository.SettingsRepository
-import com.focus.tomato.domain.repository.TaskRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,6 @@ import kotlin.math.abs
 class TimerManager(
     context: Context,
     private val settingsRepository: SettingsRepository,
-    private val taskRepository: TaskRepository,
     private val sessionRepository: SessionRepository,
 ) : Timer {
 
@@ -101,6 +99,11 @@ class TimerManager(
         null
     }
 
+    override fun startOvertime() = launchCommand(recordCompletion = false) {
+        engine.startOvertime()
+        null
+    }
+
     override fun pause() = launchCommand(recordCompletion = true) { engine.pause() }
 
     override fun resume() = launchCommand(recordCompletion = true) {
@@ -139,6 +142,7 @@ class TimerManager(
         scope.launch {
             readyToken.await()
             commandMutex.withLock {
+                if (engine.state.continuous && engine.state.isRunning) advanceTimer()
                 val completion = try {
                     command()
                 } catch (t: Throwable) {
@@ -146,7 +150,7 @@ class TimerManager(
                     null
                 }
                 publish()
-                if (completion != null && recordCompletion) {
+                if (completion != null && (recordCompletion || completion.completed)) {
                     persistSnapshot(blocking = true, pending = completion)
                     handleCompletion(completion, dedupe = false)
                 } else {
@@ -155,7 +159,7 @@ class TimerManager(
                 if (completion != null) {
                     // 自然完成后引擎可能已按 autoStart 规则自动开始下一阶段
                     syncForegroundService()
-                } else if (engine.state.status != TimerStatus.IDLE) {
+                } else if (needsService(engine.state)) {
                     // RUNNING / PAUSED 都保持计时前台服务（暂停时圆球仍可在后台显示与控制）。
                     syncForegroundService()
                 }
@@ -175,7 +179,7 @@ class TimerManager(
      * 变化超过容差（如暂停后恢复、设置变更、恢复快照）才会真正重排，避免频繁注册。
      */
     private fun syncPhaseAlarm(state: TimerUiState) {
-        if (state.status == TimerStatus.RUNNING && state.remainingMs > 0L) {
+        if (state.isRunning && state.remainingMs > 0L && !state.continuous) {
             val triggerAt = System.currentTimeMillis() + state.remainingMs
             if (abs(triggerAt - scheduledAlarmAt) > ALARM_RESCHEDULE_TOLERANCE_MS) {
                 if (PhaseAlarmScheduler.schedule(appContext, triggerAt, state.phase, state.activeTaskTitle)) {
@@ -223,8 +227,7 @@ class TimerManager(
 
             // 4) 补录崩溃遗留事件；再补录「离线期间已结束」的完成事件（去重，避免重复写库）。
             if (pending != null) {
-                persistSnapshot(blocking = true, pending = pending)
-                handleCompletion(pending, dedupe = true)
+                handleCompletion(pending, dedupe = true, nextPending = restoredCompletion)
             }
             if (restoredCompletion != null) {
                 persistSnapshot(blocking = true, pending = restoredCompletion)
@@ -241,7 +244,7 @@ class TimerManager(
 
             // 6) 恢复出来的 RUNNING / PAUSED 状态要重新拉起前台服务（由 Activity 冷启动时允许）。
             //    暂停也保持前台服务，这样待机圆球不会出现、暂停中的圆球也能在后台显示并继续。
-            if (engine.state.status != TimerStatus.IDLE) {
+            if (needsService(engine.state)) {
                 syncForegroundService()
             }
         } catch (t: Throwable) {
@@ -258,10 +261,14 @@ class TimerManager(
             settingsRepository.settings
                 .catch { t -> Log.w(TAG, "设置流异常", t) }
                 .collect { settings ->
-                    currentSettings = settings
-                    if (engine.applySettings(settings)) {
-                        publish()
-                        persistSnapshot(blocking = false, pending = pendingCompletion)
+                    commandMutex.withLock {
+                        val changed = settings.floatingOrbEnabled != currentSettings.floatingOrbEnabled
+                        currentSettings = settings
+                        if (changed && engine.state.isIdle && engine.state.learning) syncForegroundService()
+                        if (engine.applySettings(settings)) {
+                            publish()
+                            persistSnapshot(blocking = false, pending = pendingCompletion)
+                        }
                     }
                 }
         }
@@ -280,43 +287,37 @@ class TimerManager(
 
     // ------------------------------------------------------------ tick 循环
 
-    /**
-     * 计时 tick 循环。间隔自适应：
-     * - RUNNING：200ms，UI 剩余时间平滑、到点误差不超过 200ms；
-     * - IDLE / PAUSED：阶段没有在消耗时间，降到 1s 一次，减少锁屏常驻时的无效唤醒与耗电。
-     *
-     * 剩余时间始终以「目标单调时刻」重算（[TimerEngine.tick]），因此间隔变化不会累积误差。
-     */
+    /** 待机或暂停期间挂起，30 秒选择窗口仍按真实时间推进。 */
     private fun startTicking() {
         scope.launch {
             while (true) {
+                state.first { it.isRunning || it.hasOffer }
                 delay(nextTickInterval())
-                val nowMono = SystemClock.elapsedRealtime()
-                val tick = try {
-                    engine.tick(nowMono)
-                } catch (t: Throwable) {
-                    Log.e(TAG, "计时 tick 失败", t)
-                    continue
-                }
-                if (tick.completion != null) {
-                    val completion = tick.completion
-                    scope.launch {
-                        commandMutex.withLock {
-                            publish()
-                            persistSnapshot(blocking = true, pending = completion)
-                            handleCompletion(completion, dedupe = false)
-                            syncForegroundService()
-                        }
-                    }
-                } else if (tick.stateChanged) {
-                    publish()
-                    // RUNNING 时每 5 秒落一次快照：进程被系统杀死后最多丢 5 秒。
-                    if (nowMono - lastSnapshotMono >= PERIODIC_SNAPSHOT_INTERVAL_MS) {
-                        persistSnapshot(blocking = false, pending = pendingCompletion)
-                    }
-                }
+                commandMutex.withLock { advanceTimer() }
             }
         }
+    }
+
+    private suspend fun advanceTimer() {
+        do {
+            val now = SystemClock.elapsedRealtime()
+            val hadOffer = engine.state.hasOffer
+            val tick = engine.tick(now)
+            val event = tick.completion
+            if (tick.stateChanged) publish()
+            if (event != null) {
+                persistSnapshot(blocking = true, pending = event)
+                handleCompletion(event, dedupe = false)
+                syncForegroundService()
+            } else if (engine.takeBreakWarning()) {
+                persistSnapshot(blocking = true, pending = null)
+                if (currentSettings.soundEnabled) soundPlayer.play(currentSettings.soundId)
+                if (currentSettings.vibrationEnabled) soundPlayer.vibrate(engine.state.phase)
+            } else if ((hadOffer && !engine.state.hasOffer) ||
+                now - lastSnapshotMono >= PERIODIC_SNAPSHOT_INTERVAL_MS) {
+                persistSnapshot(blocking = false, pending = null)
+            }
+        } while (event != null && engine.state.continuous && engine.state.remainingMs == 0L)
     }
 
     // ------------------------------------------------------------ 会话落库
@@ -325,14 +326,14 @@ class TimerManager(
      * 处理一次阶段结束：
      * 1. 取消阶段结束兜底闹钟，并记录「已处理」（供闹钟接收器去重）；
      * 2. 插入 [FocusSession]（自然完成 completed=true，跳过 completed=false，时长取实际已进行时间）；
-     * 3. 专注完成且绑定了任务时，任务已完成番茄数 +1；
+     * 3. 事务内更新关联任务，超时仅延长原记录；
      * 4. 自然完成时播放提示音/振动（尊重设置；若系统闹钟已提醒过则不重复响铃）；
      * 5. 刷新今日完成番茄数；
      * 6. 清除待补录标记并落快照，再为可能自动开始的下一阶段重新调度闹钟。
      *
      * @param dedupe 恢复/补录路径传 true：先查最近会话是否已存在（崩溃发生在写库前后之间）。
      */
-    private suspend fun handleCompletion(completion: PhaseCompletion, dedupe: Boolean) {
+    private suspend fun handleCompletion(completion: PhaseCompletion, dedupe: Boolean, nextPending: PhaseCompletion? = null) {
         val startedAt = completion.startedAtWallMs
         if (startedAt == null) {
             // 阶段从未真正开始（纯 IDLE 状态跳转），没有会话可记录。
@@ -346,17 +347,22 @@ class TimerManager(
             PhaseAlarmScheduler.cancel(appContext)
             PhaseAlarmScheduler.markCompletionHandled(appContext)
 
-            if (dedupe && isAlreadyRecorded(completion, startedAt)) {
+            if (dedupe && completion.trace.token == null && isAlreadyRecorded(completion, startedAt)) {
                 Log.i(TAG, "会话已存在，跳过补录: ${completion.sessionKey}")
-                pendingCompletion = null
-                persistSnapshot(blocking = true, pending = null)
+                persistSnapshot(blocking = true, pending = nextPending)
                 syncPhaseAlarm(engine.state)
                 return
             }
             // 结束提醒：前台只播应用内提示音；后台时发系统通知（否则用户切走后就「没有提醒」）；
             // 若系统兜底闹钟已经为这次结束发过提醒，则不再重复。
             val completionAgeMs = System.currentTimeMillis() - completion.endedAtWallMs
-            if (completion.completed && completionAgeMs <= FRESH_COMPLETION_WINDOW_MS) {
+            if (completion.completed && !completion.extension &&
+                completion.trace.continuous && currentSettings.milestoneAlert &&
+                completionAgeMs in 0..2_000L) {
+                playCompletionFeedback(Phase.FOCUS)
+            }
+            if (completion.completed && !completion.extension && !completion.trace.continuous &&
+                completionAgeMs <= FRESH_COMPLETION_WINDOW_MS) {
                 val reminderAlreadyDelivered =
                     PhaseAlarmScheduler.wasReminderDeliveredFor(appContext, completion.endedAtWallMs)
                 if (!reminderAlreadyDelivered) {
@@ -380,32 +386,31 @@ class TimerManager(
                     }
                 }
             }
-            runCatching {
-                sessionRepository.insert(
-                    FocusSession(
-                        taskId = completion.taskId,
-                        taskTitle = completion.taskTitle,
-                        phase = completion.phase,
-                        startedAt = startedAt,
-                        endedAt = completion.endedAtWallMs.coerceAtLeast(startedAt),
-                        durationMs = completion.durationMs.coerceAtLeast(0L),
-                        plannedMs = completion.plannedMs.coerceAtLeast(0L),
-                        completed = completion.completed,
-                    ),
-                )
-            }.onFailure { Log.e(TAG, "插入计时会话失败: ${completion.sessionKey}", it) }
-
-            if (completion.completed && completion.phase == Phase.FOCUS) {
-                val taskId = completion.taskId
-                if (taskId != null) {
-                    runCatching { taskRepository.incrementCompletedPomodoros(taskId) }
-                        .onFailure { Log.w(TAG, "任务番茄数 +1 失败: taskId=$taskId", it) }
+            val session = FocusSession(
+                taskId = completion.taskId,
+                taskTitle = completion.taskTitle,
+                phase = completion.phase,
+                startedAt = startedAt,
+                endedAt = completion.endedAtWallMs.coerceAtLeast(startedAt),
+                durationMs = completion.durationMs.coerceAtLeast(0L),
+                plannedMs = completion.plannedMs.coerceAtLeast(0L),
+                completed = completion.completed,
+                trace = completion.trace,
+            )
+            // 完成成绩和任务进度由同一个数据库事务写入。失败时保留补录标记并退避重试。
+            var retryMs = 1_000L
+            while (true) {
+                try {
+                    sessionRepository.insert(session)
+                    break
+                } catch (e: android.database.sqlite.SQLiteException) {
+                    Log.e(TAG, "保存失败，稍后重试", e)
+                    delay(retryMs)
+                    retryMs = (retryMs * 2).coerceAtMost(30_000L)
                 }
             }
-
             refreshTodayPomodoros()
-            pendingCompletion = null
-            persistSnapshot(blocking = true, pending = null)
+            persistSnapshot(blocking = true, pending = nextPending)
             // 完成后引擎可能已自动开始下一阶段（autoStartBreaks / autoStartFocus），补排下一阶段闹钟。
             syncPhaseAlarm(engine.state)
         }
@@ -469,8 +474,12 @@ class TimerManager(
      * 并且后台倒计时圆球也由该服务承载（v1.2.8 起不再单独启动浮窗服务）。IDLE 时返回，
      * 服务会在观察到 IDLE 后自行移除通知并停止。
      */
+    internal fun needsService(state: TimerUiState): Boolean =
+        !state.isIdle || state.hasOffer || (state.learning && currentSettings.floatingOrbEnabled &&
+            android.provider.Settings.canDrawOverlays(appContext))
+
     private fun syncForegroundService() {
-        if (engine.state.status == TimerStatus.IDLE) return
+        if (!needsService(engine.state)) return
         val intent = Intent(appContext, TimerService::class.java)
         try {
             if (TimerService.isRunning) {
@@ -487,8 +496,12 @@ class TimerManager(
     }
 
     /** RUNNING 用 200ms 保证精度；IDLE / PAUSED 不耗时间，放宽到 1s 省电。 */
-    private fun nextTickInterval(): Long =
-        if (engine.state.status == TimerStatus.RUNNING) TICK_INTERVAL_MS else IDLE_TICK_INTERVAL_MS
+    private fun nextTickInterval(): Long {
+        val current = engine.state
+        if (current.isRunning && (appContext as? TomatoApp)?.isAppInForeground == true) return TICK_INTERVAL_MS
+        if (current.isRunning && !current.overtime) return current.remainingMs.coerceIn(1L, 1_000L)
+        return 1_000L
+    }
 
     /**
      * 强制重排阶段结束兜底闹钟。
@@ -502,6 +515,7 @@ class TimerManager(
             commandMutex.withLock {
                 scheduledAlarmAt = 0L
                 syncPhaseAlarm(engine.state)
+                if (engine.state.isIdle && !TimerService.isRunning) syncForegroundService()
             }
         }
     }
@@ -512,11 +526,8 @@ class TimerManager(
         /** RUNNING 时 tick 间隔：200ms 足够 UI 平滑且到点精度高。 */
         const val TICK_INTERVAL_MS = 200L
 
-        /** IDLE / PAUSED 时 tick 间隔：不消耗时间，1s 足够及时发现外部状态变化。 */
-        const val IDLE_TICK_INTERVAL_MS = 1_000L
-
-        /** RUNNING 时快照周期：进程被杀最多丢 5 秒。 */
-        const val PERIODIC_SNAPSHOT_INTERVAL_MS = 5_000L
+        /** 状态切换会立即保存，连续运行仅做低频检查点。 */
+        const val PERIODIC_SNAPSHOT_INTERVAL_MS = 60_000L
 
         /** 兜底闹钟重排容差：结束时刻变化超过该值才重新注册（避免每 200ms 重排）。 */
         const val ALARM_RESCHEDULE_TOLERANCE_MS = 1_500L

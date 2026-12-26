@@ -17,7 +17,7 @@ import com.focus.tomato.domain.repository.SettingsRepository
  * - `SettingsRepositoryImpl(context: Context)`
  * - `TaskRepositoryImpl(database: FocusDatabase)`
  * - `SessionRepositoryImpl(database: FocusDatabase)`
- * - `TimerManager(context: Context, settingsRepository, taskRepository, sessionRepository)`
+ * - `TimerManager(context: Context, settingsRepository, sessionRepository)`
  */
 class AppContainer(context: Context) {
 
@@ -29,7 +29,7 @@ class AppContainer(context: Context) {
 
     val taskRepository: TaskRepositoryImpl = TaskRepositoryImpl(database)
 
-    val sessionRepository: SessionRepositoryImpl = SessionRepositoryImpl(database)
+    val sessionRepository: SessionRepositoryImpl = SessionRepositoryImpl(database, taskRepository)
 
     /** 备份/恢复（设置 + 任务 + 全部专注记录）；导出与导入都经系统文件选择器完成。 */
     val backupManager: BackupManager = BackupManager(
@@ -44,7 +44,6 @@ class AppContainer(context: Context) {
     val timer: TimerManager = TimerManager(
         context = appContext,
         settingsRepository = settingsRepository,
-        taskRepository = taskRepository,
         sessionRepository = sessionRepository,
     )
 }

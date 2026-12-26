@@ -49,6 +49,16 @@ class SettingsViewModel(
         }
     }
 
+    fun setContinuousFocus(value: Boolean) = update { it.copy(continuousFocus = value) }
+
+    fun setMilestoneAlert(value: Boolean) = update { it.copy(milestoneAlert = value) }
+
+    fun setProportionalBreak(value: Boolean) = update { it.copy(proportionalBreak = value) }
+
+    fun setBreakLimitMinutes(value: Int) = update { it.copy(breakLimitMinutes = value) }
+
+    fun setBreakWarningSeconds(value: Int) = update { it.copy(breakWarningSeconds = value) }
+
     fun setFocusMinutes(value: Int) = update { it.copy(focusMinutes = value) }
 
     fun setShortBreakMinutes(value: Int) = update { it.copy(shortBreakMinutes = value) }

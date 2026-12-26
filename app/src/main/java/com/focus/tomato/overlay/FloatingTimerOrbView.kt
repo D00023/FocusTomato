@@ -46,10 +46,12 @@ data class OrbState(
     val cycleIndex: Int = 0,
     /** 周期总长度；<= 0 时不绘制周期圆点。 */
     val cycleLength: Int = 0,
+    val extensionLabel: String? = null,
+    val canSkip: Boolean = true,
 )
 
 /** 展开面板底部四个操作按钮对应的动作。 */
-enum class OrbAction { TOGGLE_PAUSE, SKIP, STOP, OPEN_APP }
+enum class OrbAction { TOGGLE_PAUSE, SKIP, STOP, OPEN_APP, OVERTIME }
 
 /** 浮窗与宿主之间的事件回调；所有回调都在主线程触发。 */
 interface OrbListener {
@@ -157,6 +159,7 @@ class FloatingTimerOrbView(context: Context) : View(context) {
     private val phasePillRect = RectF()
     private val progressTrackRect = RectF()
     private val progressFillRect = RectF()
+    private var actions = ACTION_ORDER
     private val actionHotRects = Array(ACTION_COUNT) { RectF() }
 
     // 周期圆点布局（在尺寸或 cycleLength 变化时计算，onDraw 只读）
@@ -420,6 +423,16 @@ class FloatingTimerOrbView(context: Context) : View(context) {
     fun setState(state: OrbState) {
         val previous = this.state
         this.state = state
+        val nextActions = when {
+            state.extensionLabel != null -> OFFER_ACTIONS
+            !state.canSkip -> FOCUS_ACTIONS
+            else -> ACTION_ORDER
+        }
+        if (nextActions !== actions) {
+            pressedAction = null
+            actions = nextActions
+            layoutActions()
+        }
 
         val title = state.taskTitle
         if (title.isNullOrBlank()) {
@@ -599,9 +612,9 @@ class FloatingTimerOrbView(context: Context) : View(context) {
                 if (closeHotRect.contains(x, y)) {
                     closePressed = true
                 } else {
-                    for (i in 0 until ACTION_COUNT) {
+                    for (i in actions.indices) {
                         if (actionHotRects[i].contains(x, y)) {
-                            pressedAction = ACTION_ORDER[i]
+                            pressedAction = actions[i]
                             break
                         }
                     }
@@ -638,12 +651,7 @@ class FloatingTimerOrbView(context: Context) : View(context) {
                 } else if (wasAction != null) {
                     val index = actionIndex(wasAction)
                     if (actionHotRects[index].contains(x, y)) {
-                        when (wasAction) {
-                            OrbAction.TOGGLE_PAUSE -> listener?.onOrbAction(OrbAction.TOGGLE_PAUSE)
-                            OrbAction.SKIP -> listener?.onOrbAction(OrbAction.SKIP)
-                            OrbAction.STOP -> listener?.onOrbAction(OrbAction.STOP)
-                            OrbAction.OPEN_APP -> listener?.onOrbAction(OrbAction.OPEN_APP)
-                        }
+                        listener?.onOrbAction(wasAction)
                     }
                 }
             }
@@ -671,12 +679,7 @@ class FloatingTimerOrbView(context: Context) : View(context) {
         invalidate()
     }
 
-    private fun actionIndex(action: OrbAction): Int = when (action) {
-        OrbAction.TOGGLE_PAUSE -> 0
-        OrbAction.SKIP -> 1
-        OrbAction.STOP -> 2
-        OrbAction.OPEN_APP -> 3
-    }
+    private fun actionIndex(action: OrbAction): Int = actions.indexOf(action)
 
     // ---------------------------------------------------------------------------------------------
     // 绘制入口
@@ -922,8 +925,8 @@ class FloatingTimerOrbView(context: Context) : View(context) {
         val cy = buttonCenterY
         val r = buttonRadius
 
-        for (i in 0 until ACTION_COUNT) {
-            val action = ACTION_ORDER[i]
+        for (i in actions.indices) {
+            val action = actions[i]
             val cx = contentLeft + cellW * (i + 0.5f)
             val pressed = pressedAction == action
 
@@ -965,6 +968,12 @@ class FloatingTimerOrbView(context: Context) : View(context) {
                 val iconColor = if (pressed) palette.accent else TEXT_SECONDARY_ICON
 
                 when (action) {
+                    OrbAction.OVERTIME -> {
+                        secondaryIconStrokePaint.color = iconColor
+                        val arm = dpf(6f)
+                        canvas.drawLine(cx - arm, cy, cx + arm, cy, secondaryIconStrokePaint)
+                        canvas.drawLine(cx, cy - arm, cx, cy + arm, secondaryIconStrokePaint)
+                    }
                     OrbAction.SKIP -> {
                         // 跳过：右指三角 + 竖条
                         iconPath.reset()
@@ -1013,13 +1022,14 @@ class FloatingTimerOrbView(context: Context) : View(context) {
         val secondaryBaseline = labelCenterY - (buttonLabelFm.ascent + buttonLabelFm.descent) * 0.5f
         val primaryBaseline = labelCenterY - (primaryLabelFm.ascent + primaryLabelFm.descent) * 0.5f
         primaryLabelPaint.color = palette.accent
-        for (i in 0 until ACTION_COUNT) {
+        for (i in actions.indices) {
             val cx = contentLeft + cellW * (i + 0.5f)
-            when (i) {
-                0 -> canvas.drawText(state.primaryActionLabel, cx, primaryBaseline, primaryLabelPaint)
-                1 -> canvas.drawText(LABEL_SKIP, cx, secondaryBaseline, buttonLabelPaint)
-                2 -> canvas.drawText(LABEL_STOP, cx, secondaryBaseline, buttonLabelPaint)
-                3 -> canvas.drawText(LABEL_OPEN, cx, secondaryBaseline, buttonLabelPaint)
+            when (actions[i]) {
+                OrbAction.TOGGLE_PAUSE -> canvas.drawText(state.primaryActionLabel, cx, primaryBaseline, primaryLabelPaint)
+                OrbAction.SKIP -> canvas.drawText(LABEL_SKIP, cx, secondaryBaseline, buttonLabelPaint)
+                OrbAction.OVERTIME -> canvas.drawText(state.extensionLabel.orEmpty(), cx, secondaryBaseline, buttonLabelPaint)
+                OrbAction.STOP -> canvas.drawText(if (state.status == OrbStatus.IDLE) "结束学习" else LABEL_STOP, cx, secondaryBaseline, buttonLabelPaint)
+                OrbAction.OPEN_APP -> canvas.drawText(LABEL_OPEN, cx, secondaryBaseline, buttonLabelPaint)
             }
         }
     }
@@ -1096,9 +1106,19 @@ class FloatingTimerOrbView(context: Context) : View(context) {
         buttonCenterY = cardBottom - dpf(60f)
         labelCenterY = cardBottom - dpf(26f)
         buttonRadius = dpf(24f)
-        buttonCellW = contentW / ACTION_COUNT.toFloat()
+        layoutActions()
+        layoutPhasePill()
+        layoutDots()
+        updateCollapsedTextMetrics()
+        updateExpandedTextMetrics()
+        rebuildShaders()
+        invalidate()
+    }
 
-        for (i in 0 until ACTION_COUNT) {
+    private fun layoutActions() {
+        buttonCellW = contentW / actions.size.toFloat()
+
+        for (i in actions.indices) {
             val left = contentLeft + buttonCellW * i
             actionHotRects[i].set(
                 left,
@@ -1107,13 +1127,6 @@ class FloatingTimerOrbView(context: Context) : View(context) {
                 labelCenterY + dpf(14f),
             )
         }
-
-        layoutPhasePill()
-        layoutDots()
-        updateCollapsedTextMetrics()
-        updateExpandedTextMetrics()
-        rebuildShaders()
-        invalidate()
     }
 
     /** 阶段胶囊宽度随阶段文字变化；限制最大宽度不侵入右侧 X 的视觉区域。 */
@@ -1317,6 +1330,8 @@ private const val LABEL_STOP = "停止"
 private const val LABEL_OPEN = "打开应用"
 private const val ELLIPSIS = "…"
 
+private val OFFER_ACTIONS = arrayOf(OrbAction.TOGGLE_PAUSE, OrbAction.OVERTIME, OrbAction.STOP, OrbAction.OPEN_APP)
+private val FOCUS_ACTIONS = arrayOf(OrbAction.TOGGLE_PAUSE, OrbAction.STOP, OrbAction.OPEN_APP)
 private val ACTION_ORDER = arrayOf(
     OrbAction.TOGGLE_PAUSE,
     OrbAction.SKIP,

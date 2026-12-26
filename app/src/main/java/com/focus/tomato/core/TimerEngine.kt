@@ -2,6 +2,9 @@ package com.focus.tomato.core
 
 import com.focus.tomato.domain.model.AppSettings
 import com.focus.tomato.domain.model.Phase
+import com.focus.tomato.domain.model.PauseSpan
+import com.focus.tomato.domain.model.SessionTrace
+import java.util.UUID
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
 
@@ -22,6 +25,8 @@ data class PhaseCompletion(
     val taskId: Long?,
     val taskTitle: String?,
     val completed: Boolean,
+    val trace: SessionTrace = SessionTrace(),
+    val extension: Boolean = false,
 ) {
     /**
      * 恢复补录时用于去重的稳定标识：阶段 + 开始墙钟时间 + 计划时长足以唯一确定一次会话，
@@ -53,6 +58,19 @@ data class TimerSnapshot(
     val activeElapsedMs: Long = 0L,
     val savedWallMs: Long = 0L,
     val savedMonoMs: Long = 0L,
+    val trace: SessionTrace = SessionTrace(),
+    val taskId: Long? = null,
+    val taskTitle: String? = null,
+    val blocks: Int = 0,
+    val learning: Boolean = false,
+    val overtime: Boolean = false,
+    val offer: PhaseCompletion? = null,
+    val offerMs: Long = 0,
+    val pauseWall: Long? = null,
+    val pauseMs: Long = 0,
+    val warned: Boolean = false,
+    val fixedBreak: Boolean = false,
+    val overdueMs: Long = 0,
 )
 
 /** [TimerEngine.restore] 的结果：若补算发现快照期间阶段已结束，则携带待补录的完成事件。 */
@@ -79,485 +97,381 @@ class TimerEngine(
     private val wallClock: () -> Long = { System.currentTimeMillis() },
 ) {
 
-    private var settings: AppSettings = initialSettings
-
-    /** 当前阶段真正开始时绑定的任务（阶段开始时从用户选择的任务快照而来）。 */
+    private var settings = initialSettings
+    private var trace = SessionTrace()
     private var phaseTaskId: Long? = null
     private var phaseTaskTitle: String? = null
 
-    /** RUNNING 状态下剩余时间归零对应的单调时刻；仅 RUNNING 时有效。 */
-    private var runTargetMono: Long = 0L
+    // 倒计时/连续模式为本段截止时刻，超时模式为超时起点。计时只读取单调时钟。
+    private var boundary = 0L
+    private var pauseWall: Long? = null
+    private var pauseMono = 0L
+    private var offer: PhaseCompletion? = null
+    private var offerEnd = 0L
+    private var warned = false
+    private var fixedBreak = false
 
-    /** 对 UI / 通知可见的唯一状态快照。 */
-    var state: TimerUiState = TimerUiState(
-        phase = Phase.FOCUS,
-        status = TimerStatus.IDLE,
-        remainingMs = initialSettings.focusDurationMs(),
-        phaseTotalMs = initialSettings.focusDurationMs(),
-        cycleIndex = 0,
-        cycleLength = initialSettings.cyclesBeforeLongBreak.coerceIn(1, 10),
-        completedPomodorosToday = 0,
-        phaseStartedAt = null,
-        activeElapsedMs = 0L,
+    var state = TimerUiState(
+        remainingMs = settings.focusDurationMs(),
+        phaseTotalMs = settings.focusDurationMs(),
+        cycleLength = settings.cyclesBeforeLongBreak.coerceIn(1, 12),
+        continuous = settings.continuousFocus,
     )
         private set
 
-    // ---------------------------------------------------------------- 命令
+    private fun newTrace(continuous: Boolean = false) {
+        trace = SessionTrace(UUID.randomUUID().toString(), continuous)
+        phaseTaskId = state.activeTaskId
+        phaseTaskTitle = state.activeTaskTitle
+        pauseWall = null
+        warned = false
+    }
 
-    /**
-     * 开始当前阶段。已在 PAUSED 时等同 [resume]（接口契约如此约定），已在 RUNNING 时忽略。
-     */
     fun start() {
-        when (state.status) {
-            TimerStatus.RUNNING -> Unit
-            TimerStatus.PAUSED -> resume()
-            TimerStatus.IDLE -> {
-                val nowMono = monotonicClock()
-                val nowWall = wallClock()
-                val total = settings.durationMsFor(state.phase)
-                val remaining = if (state.remainingMs in 1..total) state.remainingMs else total
-                phaseTaskId = state.activeTaskId
-                phaseTaskTitle = state.activeTaskTitle
-                state = state.copy(
-                    status = TimerStatus.RUNNING,
-                    remainingMs = remaining,
-                    phaseTotalMs = total,
-                    phaseStartedAt = nowWall,
-                    activeElapsedMs = 0L,
-                )
-                runTargetMono = nowMono + remaining
-            }
-        }
+        if (state.isPaused) return resume()
+        if (!state.isIdle) return
+        newTrace(state.continuous)
+        state = state.copy(learning = true, status = TimerStatus.RUNNING, phaseStartedAt = wallClock())
+        boundary = monotonicClock() + state.remainingMs
     }
 
-    /**
-     * 暂停。返回非空表示「暂停的瞬间恰好到点」，已按自然完成处理，调用方需要落库。
-     */
     fun pause(): PhaseCompletion? {
-        if (state.status != TimerStatus.RUNNING) return null
-        val nowMono = monotonicClock()
-        val remaining = refreshRemaining(nowMono)
-        if (remaining <= 0L) return completeRunningPhase(nowMono)
+        if (!state.isRunning) return null
+        val now = monotonicClock()
+        val result = tick(now)
+        if (result.completion != null && !state.continuous) return result.completion
+        pauseWall = wallClock()
+        pauseMono = now
         state = state.copy(status = TimerStatus.PAUSED)
-        return null
+        return result.completion
     }
 
-    /** 继续暂停中的阶段。非 PAUSED 状态忽略。 */
+    private fun closePause() {
+        val start = pauseWall ?: return
+        if (state.phase == Phase.FOCUS) {
+            val duration = (monotonicClock() - pauseMono).coerceAtLeast(0L)
+            val pause = PauseSpan(start, wallClock(), state.activeElapsedMs, duration)
+            trace = trace.copy(pauses = trace.pauses + pause)
+        }
+        pauseWall = null
+    }
+
     fun resume() {
-        if (state.status != TimerStatus.PAUSED) return
-        val remaining = state.remainingMs.coerceAtLeast(1L)
-        if (state.phaseStartedAt == null) state = state.copy(phaseStartedAt = wallClock())
+        if (!state.isPaused) return
+        closePause()
+        boundary = if (state.overtime) {
+            monotonicClock() - (state.activeElapsedMs - state.phaseTotalMs)
+        } else {
+            monotonicClock() + state.remainingMs
+        }
         state = state.copy(status = TimerStatus.RUNNING)
-        runTargetMono = monotonicClock() + remaining
     }
 
-    /** RUNNING 暂停、PAUSED 继续、IDLE 开始。返回非空含义同 [pause]。 */
     fun toggle(): PhaseCompletion? = when (state.status) {
         TimerStatus.RUNNING -> pause()
-        TimerStatus.PAUSED -> {
-            resume()
-            null
-        }
-
-        TimerStatus.IDLE -> {
-            start()
-            null
-        }
+        TimerStatus.PAUSED -> { resume(); null }
+        TimerStatus.IDLE -> { start(); null }
     }
 
-    /**
-     * 跳过当前阶段并推进到下一阶段，**不计入**周期番茄数。
-     * 返回本次被跳过阶段的事件；若该阶段从未开始（IDLE）则 startedAtWallMs 为 null。
-     * IDLE 状态下的跳过只切换阶段、不会自动开始下一阶段（用户没有开始过计时）。
-     */
-    fun skip(): PhaseCompletion? {
-        val nowMono = monotonicClock()
-        val nowWall = wallClock()
-        val wasRunning = state.status == TimerStatus.RUNNING
-        val wasPaused = state.status == TimerStatus.PAUSED
-        if (wasRunning) {
-            val remaining = refreshRemaining(nowMono)
-            // 恰好在跳过瞬间到点：按自然完成处理，避免吞掉一个完整番茄。
-            if (remaining <= 0L) return completeRunningPhase(nowMono)
+    fun startOvertime() {
+        val completed = offer ?: return
+        val now = monotonicClock()
+        if (!state.phase.isBreak || now >= offerEnd) {
+            clearOffer()
+            return
         }
-        val completion = buildCompletion(completed = false, endedAtWallMs = nowWall)
-        transitionAfterEnd(
-            completed = false,
-            nowMono = nowMono,
-            nowWall = nowWall,
-            forceIdle = !wasRunning && !wasPaused,
-        )
-        return completion
-    }
-
-    /**
-     * 结束整个计时，回到全新的 FOCUS / IDLE 状态。周期进度清零，任务绑定保留（用户下次继续用）。
-     * 返回未开始的阶段（IDLE 直接 stop）返回 null。
-     */
-    fun stop(): PhaseCompletion? {
-        val nowMono = monotonicClock()
-        val nowWall = wallClock()
-        if (state.status == TimerStatus.RUNNING) refreshRemaining(nowMono)
-        val completion = buildCompletion(completed = false, endedAtWallMs = nowWall)
-        phaseTaskId = null
-        phaseTaskTitle = null
-        val focusTotal = settings.durationMsFor(Phase.FOCUS)
+        boundary = offerEnd - OFFER_MS
+        trace = completed.trace
+        phaseTaskId = completed.taskId
+        phaseTaskTitle = completed.taskTitle
+        pauseWall = null
         state = state.copy(
             phase = Phase.FOCUS,
-            status = TimerStatus.IDLE,
-            remainingMs = focusTotal,
-            phaseTotalMs = focusTotal,
-            cycleIndex = 0,
-            phaseStartedAt = null,
-            activeElapsedMs = 0L,
+            status = TimerStatus.RUNNING,
+            phaseStartedAt = completed.startedAtWallMs,
+            phaseTotalMs = completed.plannedMs,
+            remainingMs = 0,
+            activeElapsedMs = completed.plannedMs + now - boundary,
+            overtime = true,
+            cycleIndex = (state.cycleIndex - 1).coerceAtLeast(0),
         )
-        return completion.takeIf { it.startedAtWallMs != null }
+        clearOffer()
     }
 
-    /** 把当前阶段重置为完整时长并停在 IDLE；保留周期进度与关联任务。 */
+    private fun clearOffer() {
+        offer = null
+        if (state.hasOffer) state = state.copy(offerSeconds = 0)
+    }
+
+    fun skip(): PhaseCompletion? {
+        if (state.continuous || state.overtime) return stop()
+        val now = monotonicClock()
+        tick(now).completion?.let { return it }
+        closePause()
+        val result = completion(false, wallClock())
+        if (state.phase == Phase.FOCUS) {
+            enter(Phase.SHORT_BREAK, state.cycleIndex, !state.isIdle && settings.autoStartBreaks)
+        } else {
+            finishBreak(!state.isIdle && settings.autoStartFocus)
+        }
+        return result
+    }
+
+    /** 连续模式仅舍弃最后的零头。超时通过原 token 更新已入库的那一个番茄。 */
+    fun stop(): PhaseCompletion? {
+        val now = monotonicClock()
+        val due = tick(now).completion
+        if (due != null && !state.continuous) return due
+        closePause()
+        if (state.overtime) {
+            val result = completion(true, wallClock()).copy(extension = true)
+            finishFocus(result)
+            return result
+        }
+        if (state.continuous && state.finishedBlocks > 0) {
+            val longBreak = state.cycleIndex == 0
+            startBreak(longBreak, state.finishedBlocks * state.phaseTotalMs)
+            return due
+        }
+        val abandoned = if (!state.isIdle && !state.continuous) completion(false, wallClock()) else null
+        enter(Phase.FOCUS, 0, false)
+        state = state.copy(learning = false)
+        return abandoned
+    }
+
     fun resetPhase() {
-        val total = settings.durationMsFor(state.phase)
-        phaseTaskId = null
-        phaseTaskTitle = null
-        state = state.copy(
-            status = TimerStatus.IDLE,
-            remainingMs = total,
-            phaseTotalMs = total,
-            phaseStartedAt = null,
-            activeElapsedMs = 0L,
-        )
+        if (state.overtime || (state.continuous && state.finishedBlocks > 0)) return
+        enter(state.phase, state.cycleIndex, false)
     }
 
-    /** 绑定 / 解绑任务。只影响之后开始的阶段，进行中的阶段沿用开始时绑定的任务。 */
     fun setActiveTask(taskId: Long?, title: String?) {
         state = state.copy(activeTaskId = taskId, activeTaskTitle = title)
     }
 
-    /**
-     * 应用新的用户设置。返回状态是否发生变化（调用方据此决定是否重发 / 落快照）。
-     *
-     * 时长变更对「进行中 / 已暂停 / 已开始过的阶段」**不追溯**，只影响下一次进入该阶段；
-     * 停在 IDLE 且从未开始的阶段则立即展示新时长（用户改完设置马上能看到）。
-     */
     fun applySettings(newSettings: AppSettings): Boolean {
-        val previous = state
+        val before = state
         settings = newSettings
-        val length = newSettings.cyclesBeforeLongBreak.coerceIn(1, 10)
-        val maxCycleIndex = if (state.phase == Phase.LONG_BREAK) length else (length - 1).coerceAtLeast(0)
-        var next = state.copy(
-            cycleLength = length,
-            cycleIndex = state.cycleIndex.coerceIn(0, maxCycleIndex),
-        )
-        val notStartedYet = next.status == TimerStatus.IDLE &&
-            next.phaseStartedAt == null &&
-            next.activeElapsedMs == 0L
-        if (notStartedYet) {
-            val total = newSettings.durationMsFor(next.phase)
-            next = next.copy(phaseTotalMs = total, remainingMs = total)
+        val length = settings.cyclesBeforeLongBreak.coerceIn(1, 12)
+        val index = if (state.phase == Phase.LONG_BREAK) length else state.cycleIndex.coerceAtMost(length - 1)
+        state = state.copy(cycleLength = length, cycleIndex = index)
+        if (state.isIdle && !fixedBreak) {
+            val total = settings.durationMsFor(state.phase)
+            state = state.copy(
+                phaseTotalMs = total,
+                remainingMs = total,
+                continuous = state.phase == Phase.FOCUS && settings.continuousFocus,
+            )
         }
-        state = next
-        return state != previous
+        return before != state
     }
 
-    /** 更新「今日已完成番茄数」，数据源为 [com.focus.tomato.domain.repository.SessionRepository]。 */
     fun setCompletedPomodorosToday(count: Int): Boolean {
-        val safeCount = count.coerceAtLeast(0)
-        if (state.completedPomodorosToday == safeCount) return false
-        state = state.copy(completedPomodorosToday = safeCount)
+        val safe = count.coerceAtLeast(0)
+        if (safe == state.completedPomodorosToday) return false
+        state = state.copy(completedPomodorosToday = safe)
         return true
     }
 
-    // ---------------------------------------------------------------- 推进
+    fun takeBreakWarning(): Boolean {
+        val lead = settings.breakWarningSeconds * 1000L
+        if (warned || !state.phase.isBreak || !state.isRunning || lead >= state.phaseTotalMs ||
+            state.remainingMs !in 1..lead) return false
+        warned = true
+        return true
+    }
 
-    /**
-     * 时间推进。返回是否需要重发状态；到点时会推进阶段并返回 [PhaseCompletion]。
-     * 注入 [nowMono] 便于测试与统一时钟源（生产环境传 `SystemClock.elapsedRealtime()`）。
-     */
+    /** 延迟唤醒时每次只产出一个完成事件，调用方逐个持久化，避免跨过多个边界时漏记。 */
     fun tick(nowMono: Long = monotonicClock()): TimerTick {
-        if (state.status != TimerStatus.RUNNING) return TimerTick(stateChanged = false)
-        if (nowMono < runTargetMono) {
-            val previousRemaining = state.remainingMs
-            val remaining = runTargetMono - nowMono
-            if (remaining == previousRemaining) return TimerTick(stateChanged = false)
-            val consumed = (previousRemaining - remaining).coerceAtLeast(0L)
-            state = state.copy(
-                remainingMs = remaining,
-                activeElapsedMs = state.activeElapsedMs + consumed,
-            )
-            return TimerTick(stateChanged = true)
+        val previous = state
+        if (offer != null) {
+            if (nowMono >= offerEnd) clearOffer()
+            else state = state.copy(offerSeconds = ((offerEnd - nowMono + 999) / 1000).toInt())
         }
-        return TimerTick(stateChanged = true, completion = completeRunningPhase(nowMono))
-    }
-
-    /** 把 RUNNING 状态按目标时刻重算到当前时刻，返回重算后的剩余毫秒。 */
-    private fun refreshRemaining(nowMono: Long): Long {
-        val remaining = (runTargetMono - nowMono).coerceAtLeast(0L)
-        if (remaining != state.remainingMs) {
-            val consumed = (state.remainingMs - remaining).coerceAtLeast(0L)
-            state = state.copy(
-                remainingMs = remaining,
-                activeElapsedMs = state.activeElapsedMs + consumed,
-            )
+        if (!state.isRunning) return TimerTick(previous != state)
+        val total = state.phaseTotalMs
+        if (state.overtime) {
+            state = state.copy(activeElapsedMs = total + (nowMono - boundary).coerceAtLeast(0))
+            return TimerTick(previous != state)
         }
-        return remaining
-    }
-
-    /** 自然到点：补齐实际专注时长，产出完成事件并推进到下一阶段。 */
-    private fun completeRunningPhase(nowMono: Long): PhaseCompletion {
-        val nowWall = wallClock()
-        val total = state.phaseTotalMs.coerceAtLeast(1L)
-        state = state.copy(remainingMs = 0L, activeElapsedMs = total)
-        val completion = buildCompletion(completed = true, endedAtWallMs = nowWall)
-        transitionAfterEnd(completed = true, nowMono = nowMono, nowWall = nowWall)
-        return completion
-    }
-
-    private fun buildCompletion(completed: Boolean, endedAtWallMs: Long): PhaseCompletion =
-        PhaseCompletion(
-            phase = state.phase,
-            startedAtWallMs = state.phaseStartedAt,
-            endedAtWallMs = endedAtWallMs,
-            durationMs = state.activeElapsedMs.coerceIn(0L, state.phaseTotalMs.coerceAtLeast(0L)),
-            plannedMs = state.phaseTotalMs.coerceAtLeast(0L),
-            taskId = phaseTaskId,
-            taskTitle = phaseTaskTitle,
-            completed = completed,
-        )
-
-    /**
-     * 阶段结束后的推进规则：
-     * - FOCUS 自然完成：cycleIndex + 1；达到 cycleLength → LONG_BREAK（一个完整周期结束），
-     *   否则 SHORT_BREAK。跳过的 FOCUS 不计周期，进入 SHORT_BREAK。
-     * - SHORT_BREAK 结束：回到 FOCUS，周期进度不变。
-     * - LONG_BREAK 结束：回到 FOCUS，并开启新周期（cycleIndex 归零）。
-     * 下一阶段是否自动开始由 autoStartBreaks / autoStartFocus 决定。
-     */
-    private fun transitionAfterEnd(
-        completed: Boolean,
-        nowMono: Long,
-        nowWall: Long,
-        forceIdle: Boolean = false,
-    ) {
-        val length = state.cycleLength.coerceAtLeast(1)
-        var nextPhase: Phase
-        var nextCycleIndex: Int
-        when (state.phase) {
-            Phase.FOCUS -> {
-                if (completed) {
-                    val completedCount = state.cycleIndex + 1
-                    if (completedCount >= length) {
-                        nextPhase = Phase.LONG_BREAK
-                        nextCycleIndex = length
-                    } else {
-                        nextPhase = Phase.SHORT_BREAK
-                        nextCycleIndex = completedCount
+        val left = (boundary - nowMono).coerceIn(0L, total)
+        state = state.copy(remainingMs = left, activeElapsedMs = total - left)
+        if (left > 0L) return TimerTick(previous != state)
+        val endWall = wallClock() - (nowMono - boundary)
+        val result = completion(true, endWall)
+        when {
+            state.continuous -> {
+                // 本次连续计时锁定单番茄时长；下一段沿用单调时间边界，消除回调延迟。
+                boundary += total
+                val remaining = (boundary - nowMono).coerceIn(0L, total)
+                state = state.copy(
+                    cycleIndex = (state.cycleIndex + 1) % state.cycleLength,
+                    finishedBlocks = state.finishedBlocks + 1,
+                    phaseStartedAt = endWall,
+                    remainingMs = remaining,
+                    activeElapsedMs = total - remaining,
+                )
+                newTrace(true)
+            }
+            state.phase == Phase.FOCUS -> {
+                val deadline = boundary + OFFER_MS
+                finishFocus(result)
+                if (nowMono < deadline) {
+                    offer = result
+                    offerEnd = deadline
+                    state = state.copy(offerSeconds = ((deadline - nowMono + 999) / 1000).toInt())
+                    if (state.isRunning) {
+                        val elapsed = nowMono - (deadline - OFFER_MS)
+                        boundary = deadline - OFFER_MS + state.phaseTotalMs
+                        state = state.copy(
+                            phaseStartedAt = endWall,
+                            remainingMs = state.phaseTotalMs - elapsed,
+                            activeElapsedMs = elapsed,
+                        )
                     }
-                } else {
-                    nextPhase = Phase.SHORT_BREAK
-                    nextCycleIndex = state.cycleIndex.coerceIn(0, (length - 1).coerceAtLeast(0))
                 }
             }
-
-            Phase.SHORT_BREAK -> {
-                nextPhase = Phase.FOCUS
-                nextCycleIndex = state.cycleIndex.coerceIn(0, (length - 1).coerceAtLeast(0))
-            }
-
-            Phase.LONG_BREAK -> {
-                nextPhase = Phase.FOCUS
-                nextCycleIndex = 0
-            }
+            else -> finishBreak(settings.autoStartFocus)
         }
-        val autoStart = !forceIdle &&
-            if (nextPhase.isBreak) settings.autoStartBreaks else settings.autoStartFocus
-        beginPhase(nextPhase, nextCycleIndex, autoStart, nowMono, nowWall)
+        return TimerTick(true, result)
     }
 
-    /** 进入一个新阶段；autoStart 为真时立即开始倒计时。 */
-    private fun beginPhase(
-        phase: Phase,
-        cycleIndex: Int,
-        autoStart: Boolean,
-        nowMono: Long,
-        nowWall: Long,
-    ) {
-        val total = settings.durationMsFor(phase)
-        phaseTaskId = state.activeTaskId
-        phaseTaskTitle = state.activeTaskTitle
-        state = state.copy(
+    private fun completion(completed: Boolean, end: Long) = PhaseCompletion(
+        phase = state.phase,
+        startedAtWallMs = state.phaseStartedAt,
+        endedAtWallMs = end.coerceAtLeast(state.phaseStartedAt ?: 0),
+        durationMs = state.activeElapsedMs,
+        plannedMs = state.phaseTotalMs,
+        taskId = phaseTaskId,
+        taskTitle = phaseTaskTitle,
+        completed = completed,
+        trace = trace,
+    )
+
+    private fun finishBreak(autoStart: Boolean) {
+        val index = if (state.phase == Phase.LONG_BREAK) 0 else state.cycleIndex
+        enter(Phase.FOCUS, index, autoStart)
+    }
+
+    private fun finishFocus(completed: PhaseCompletion) {
+        state = state.copy(cycleIndex = state.cycleIndex + 1)
+        startBreak(state.cycleIndex >= state.cycleLength, completed.durationMs)
+    }
+
+    private fun startBreak(longBreak: Boolean, creditedMs: Long) {
+        val phase = if (longBreak) Phase.LONG_BREAK else Phase.SHORT_BREAK
+        val index = if (longBreak) state.cycleLength else state.cycleIndex
+        val total = if (settings.proportionalBreak) {
+            // 每个完整单位换取一次短休息，超时按相同比例延长；长休息至少取原设时长，再统一封顶。
+            val scaled = creditedMs / 1000.0 * settings.shortBreakDurationMs() / state.phaseTotalMs
+            val minimum = if (longBreak) settings.longBreakDurationMs() else 60_000L
+            (scaled.toLong() * 1000).coerceAtLeast(minimum).coerceAtMost(settings.breakLimitMinutes * 60_000L)
+        } else settings.durationMsFor(phase)
+        enter(phase, index, settings.autoStartBreaks, total)
+        fixedBreak = settings.proportionalBreak
+    }
+
+    private fun enter(phase: Phase, index: Int, auto: Boolean, total: Long = settings.durationMsFor(phase)) {
+        clearOffer()
+        fixedBreak = false
+        warned = false
+        pauseWall = null
+        trace = SessionTrace()
+        state = TimerUiState(
+            learning = state.learning,
             phase = phase,
-            status = if (autoStart) TimerStatus.RUNNING else TimerStatus.IDLE,
-            remainingMs = total,
             phaseTotalMs = total,
-            cycleIndex = cycleIndex,
-            phaseStartedAt = if (autoStart) nowWall else null,
-            activeElapsedMs = 0L,
+            remainingMs = total,
+            cycleIndex = index,
+            cycleLength = state.cycleLength,
+            activeTaskId = state.activeTaskId,
+            activeTaskTitle = state.activeTaskTitle,
+            completedPomodorosToday = state.completedPomodorosToday,
+            continuous = phase == Phase.FOCUS && settings.continuousFocus,
         )
-        if (autoStart) runTargetMono = nowMono + total
+        if (auto) start()
     }
 
-    // ---------------------------------------------------------------- 恢复
-
-    /**
-     * 生成当前状态的可持久化快照（[savedWallMs] / [savedMonoMs] 由调用方给出保存时刻）。
-     *
-     * RUNNING 时按调用方给的单调时刻现算剩余时间，而不是直接抄 [state]：
-     * state 里的 remainingMs 最多会有 200ms 的 tick 延迟，直接用会让恢复后的时间偏多。
-     * 同时反推 activeElapsed，保证「remaining + activeElapsed = phaseTotal」这个不变量，
-     * 恢复时再加上保存至今的流逝即可精确还原。
-     */
     fun snapshot(savedWallMs: Long, savedMonoMs: Long): TimerSnapshot {
-        val running = state.status == TimerStatus.RUNNING
-        val total = state.phaseTotalMs.coerceAtLeast(0L)
-        val remaining = if (running) (runTargetMono - savedMonoMs).coerceAtLeast(0L) else state.remainingMs
-        val activeElapsed = if (running) (total - remaining).coerceIn(0L, total) else state.activeElapsedMs
+        val total = state.phaseTotalMs
+        val left = if (state.isRunning) (boundary - savedMonoMs).coerceIn(0L, total) else state.remainingMs
+        val elapsed = when {
+            !state.isRunning -> state.activeElapsedMs
+            state.overtime -> total + savedMonoMs - boundary
+            else -> total - left
+        }
         return TimerSnapshot(
             phase = state.phase,
             status = state.status,
-            remainingMs = remaining,
-            phaseTotalMs = state.phaseTotalMs,
+            remainingMs = left,
+            phaseTotalMs = total,
             cycleIndex = state.cycleIndex,
             cycleLength = state.cycleLength,
             activeTaskId = state.activeTaskId,
             activeTaskTitle = state.activeTaskTitle,
             phaseStartedAt = state.phaseStartedAt,
-            activeElapsedMs = activeElapsed,
+            activeElapsedMs = elapsed,
             savedWallMs = savedWallMs,
             savedMonoMs = savedMonoMs,
+            trace = trace,
+            taskId = phaseTaskId,
+            taskTitle = phaseTaskTitle,
+            blocks = state.finishedBlocks,
+            learning = state.learning,
+            overtime = state.overtime,
+            offer = offer,
+            offerMs = if (offer == null) 0L else (offerEnd - savedMonoMs).coerceAtLeast(0L),
+            pauseWall = pauseWall,
+            pauseMs = if (pauseWall == null) 0L else savedMonoMs - pauseMono,
+            warned = warned,
+            fixedBreak = fixedBreak,
+            overdueMs = if (state.isRunning && !state.overtime) (savedMonoMs - boundary).coerceAtLeast(0) else 0,
         )
     }
 
-    /**
-     * 从快照恢复（进程被杀 / 设备重启后打开 App）。
-     *
-     * 若快照为 RUNNING，先补算「保存时刻到现在的已流逝时间」：
-     * - 优先用 `elapsedRealtime` 差值：它是单调时钟且包含深睡时间，进程被回收（未重启）时最准确；
-     * - 若差值为负（设备重启过，单调时钟归零），回退到墙钟差值。
-     * 若剩余时间被耗尽，说明期间已经结束：按自然完成处理（调用方据返回事件补录会话并推进阶段）。
-     */
-    fun restore(
-        snapshot: TimerSnapshot,
-        nowMono: Long = monotonicClock(),
-        nowWall: Long = wallClock(),
-    ): TimerRestore {
-        val length = settings.cyclesBeforeLongBreak.coerceIn(1, 10)
-        val cycleIndex = normalizedCycleIndex(snapshot.phase, snapshot.cycleIndex, length)
-        return when (snapshot.status) {
-            TimerStatus.IDLE -> {
-                phaseTaskId = null
-                phaseTaskTitle = null
-                val total = settings.durationMsFor(snapshot.phase)
-                state = state.copy(
-                    phase = snapshot.phase,
-                    status = TimerStatus.IDLE,
-                    remainingMs = total,
-                    phaseTotalMs = total,
-                    cycleIndex = cycleIndex,
-                    cycleLength = length,
-                    activeTaskId = snapshot.activeTaskId,
-                    activeTaskTitle = snapshot.activeTaskTitle,
-                    phaseStartedAt = null,
-                    activeElapsedMs = 0L,
-                )
-                TimerRestore()
-            }
-
-            TimerStatus.PAUSED -> {
-                phaseTaskId = snapshot.activeTaskId
-                phaseTaskTitle = snapshot.activeTaskTitle
-                state = state.copy(
-                    phase = snapshot.phase,
-                    status = TimerStatus.PAUSED,
-                    remainingMs = snapshot.remainingMs.coerceAtLeast(0L),
-                    phaseTotalMs = snapshot.phaseTotalMs.coerceAtLeast(1L),
-                    cycleIndex = cycleIndex,
-                    cycleLength = length,
-                    activeTaskId = snapshot.activeTaskId,
-                    activeTaskTitle = snapshot.activeTaskTitle,
-                    phaseStartedAt = snapshot.phaseStartedAt,
-                    activeElapsedMs = snapshot.activeElapsedMs.coerceAtLeast(0L),
-                )
-                TimerRestore()
-            }
-
-            TimerStatus.RUNNING -> restoreRunning(snapshot, cycleIndex, length, nowMono, nowWall)
-        }
-    }
-
-    private fun restoreRunning(
-        snapshot: TimerSnapshot,
-        cycleIndex: Int,
-        length: Int,
-        nowMono: Long,
-        nowWall: Long,
-    ): TimerRestore {
-        val elapsed = elapsedSinceSnapshot(snapshot, nowMono, nowWall)
-        val remaining = snapshot.remainingMs - elapsed
-        if (remaining > 0L) {
-            val startedAt = snapshot.phaseStartedAt
-                ?: (nowWall - snapshot.activeElapsedMs - elapsed).coerceAtLeast(0L)
-            phaseTaskId = snapshot.activeTaskId
-            phaseTaskTitle = snapshot.activeTaskTitle
-            state = state.copy(
-                phase = snapshot.phase,
-                status = TimerStatus.RUNNING,
-                remainingMs = remaining,
-                phaseTotalMs = snapshot.phaseTotalMs.coerceAtLeast(1L),
-                cycleIndex = cycleIndex,
-                cycleLength = length,
-                activeTaskId = snapshot.activeTaskId,
-                activeTaskTitle = snapshot.activeTaskTitle,
-                phaseStartedAt = startedAt,
-                activeElapsedMs = (snapshot.activeElapsedMs + elapsed)
-                    .coerceIn(0L, snapshot.phaseTotalMs.coerceAtLeast(1L)),
-            )
-            runTargetMono = nowMono + remaining
-            return TimerRestore()
-        }
-        // 离线期间已经到点：按自然完成处理，并推进到现在（用户回来即看到下一阶段）。
-        val startedAt = snapshot.phaseStartedAt
-            ?: (snapshot.savedWallMs - snapshot.activeElapsedMs - snapshot.remainingMs).coerceAtLeast(0L)
-        val endedAt = (snapshot.savedWallMs + snapshot.remainingMs).coerceAtLeast(startedAt)
-        val planned = snapshot.phaseTotalMs.coerceAtLeast(1L)
-        val fullDuration = (snapshot.activeElapsedMs + snapshot.remainingMs).coerceIn(0L, planned)
-        phaseTaskId = snapshot.activeTaskId
-        phaseTaskTitle = snapshot.activeTaskTitle
-        state = state.copy(
+    fun restore(snapshot: TimerSnapshot, nowMono: Long, nowWall: Long): TimerRestore {
+        val delta = nowMono - snapshot.savedMonoMs
+        val offline = if (delta >= 0) delta else (nowWall - snapshot.savedWallMs).coerceAtLeast(0)
+        val length = settings.cyclesBeforeLongBreak.coerceIn(1, 12)
+        val total = snapshot.phaseTotalMs.coerceAtLeast(1)
+        val idle = snapshot.status == TimerStatus.IDLE
+        // 老版本运行中的番茄还没有 token。升级后首次结算前补齐，超时仍合并到同一条记录。
+        trace = if (!idle && snapshot.trace.token == null) {
+            snapshot.trace.copy(token = UUID.randomUUID().toString())
+        } else snapshot.trace
+        phaseTaskId = if (snapshot.trace.token == null) snapshot.activeTaskId else snapshot.taskId
+        phaseTaskTitle = if (snapshot.trace.token == null) snapshot.activeTaskTitle else snapshot.taskTitle
+        pauseWall = snapshot.pauseWall
+        pauseMono = nowMono - snapshot.pauseMs - offline
+        warned = snapshot.warned
+        fixedBreak = snapshot.fixedBreak
+        offerEnd = nowMono + snapshot.offerMs - offline
+        offer = snapshot.offer.takeIf { offerEnd > nowMono }
+        state = TimerUiState(
             phase = snapshot.phase,
-            status = TimerStatus.RUNNING,
-            remainingMs = 0L,
-            phaseTotalMs = planned,
-            cycleIndex = cycleIndex,
+            learning = snapshot.learning || !idle,
+            status = snapshot.status,
+            phaseTotalMs = total,
+            remainingMs = snapshot.remainingMs.coerceIn(0L, total),
             cycleLength = length,
+            cycleIndex = if (snapshot.phase == Phase.LONG_BREAK) length else snapshot.cycleIndex.coerceIn(0, length - 1),
             activeTaskId = snapshot.activeTaskId,
             activeTaskTitle = snapshot.activeTaskTitle,
-            phaseStartedAt = startedAt,
-            activeElapsedMs = fullDuration,
+            phaseStartedAt = snapshot.phaseStartedAt,
+            activeElapsedMs = snapshot.activeElapsedMs,
+            continuous = if (idle) snapshot.phase == Phase.FOCUS && settings.continuousFocus else trace.continuous,
+            finishedBlocks = snapshot.blocks,
+            overtime = snapshot.overtime,
         )
-        val completion = PhaseCompletion(
-            phase = snapshot.phase,
-            startedAtWallMs = startedAt,
-            endedAtWallMs = endedAt,
-            durationMs = fullDuration,
-            plannedMs = planned,
-            taskId = snapshot.activeTaskId,
-            taskTitle = snapshot.activeTaskTitle,
-            completed = true,
-        )
-        transitionAfterEnd(completed = true, nowMono = nowMono, nowWall = nowWall)
-        return TimerRestore(completion)
+        if (idle) applySettings(settings)
+        boundary = if (state.overtime) {
+            nowMono - (state.activeElapsedMs - total) - offline
+        } else {
+            nowMono + state.remainingMs - offline - snapshot.overdueMs
+        }
+        return TimerRestore(tick(nowMono).completion)
     }
 
-    /**
-     * 快照保存至今的流逝毫秒。elapsedRealtime 含深睡且单调，未重启的进程重建最准；
-     * 设备重启后它归零甚至比保存值小，此时回退到墙钟差（墙钟被用户改动时只能近似，属可接受折中）。
-     */
-    private fun elapsedSinceSnapshot(snapshot: TimerSnapshot, nowMono: Long, nowWall: Long): Long {
-        val monoDelta = nowMono - snapshot.savedMonoMs
-        if (monoDelta >= 0L) return monoDelta
-        return (nowWall - snapshot.savedWallMs).coerceAtLeast(0L)
+    private companion object {
+        const val OFFER_MS = 30_000L
     }
-
-    private fun normalizedCycleIndex(phase: Phase, raw: Int, length: Int): Int =
-        if (phase == Phase.LONG_BREAK) raw.coerceIn(0, length) else raw.coerceIn(0, (length - 1).coerceAtLeast(0))
 }

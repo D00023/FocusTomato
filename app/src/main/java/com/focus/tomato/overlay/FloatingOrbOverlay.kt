@@ -10,7 +10,7 @@ import android.view.WindowManager
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
-import com.focus.tomato.domain.model.formatClock
+import com.focus.tomato.R
 import com.focus.tomato.ui.util.hasOverlayPermission
 import kotlin.math.roundToInt
 
@@ -264,7 +264,9 @@ internal class FloatingOrbOverlay(
             TimerStatus.PAUSED -> OrbStatus.PAUSED
         }
         val statusText = when {
-            status == TimerStatus.IDLE -> "准备开始"
+            hasOffer -> appContext.getString(R.string.timing_offer, offerSeconds)
+            continuous && isRunning -> appContext.getString(R.string.timing_saved, finishedBlocks)
+            status == TimerStatus.IDLE -> appContext.getString(if (phase.isBreak) R.string.timing_break_wait else R.string.timing_focus_wait)
             phase == Phase.FOCUS -> if (status == TimerStatus.PAUSED) "已暂停" else "专注中"
             else -> if (status == TimerStatus.PAUSED) "休息已暂停" else "休息中"
         }
@@ -277,8 +279,14 @@ internal class FloatingOrbOverlay(
             phase = orbPhase,
             status = orbStatus,
             progress = progress.coerceIn(0f, 1f),
-            remainingText = formatClock(remainingMs),
-            phaseLabel = phase.label,
+            remainingText = clockText,
+            extensionLabel = if (hasOffer) appContext.getString(R.string.timing_extend) else null,
+            canSkip = !overtime && !continuous && (!isIdle || phase.isBreak),
+            phaseLabel = when {
+                overtime -> appContext.getString(R.string.timing_overtime)
+                continuous -> appContext.getString(R.string.timing_continuous)
+                else -> phase.label
+            },
             statusText = statusText,
             taskTitle = activeTaskTitle?.takeIf { it.isNotBlank() && it != "null" },
             primaryActionLabel = primaryLabel,

@@ -39,9 +39,6 @@ interface TaskRepository {
 
     suspend fun setDone(id: Long, done: Boolean)
 
-    /** 完成一个番茄时调用，把任务的已完成番茄数加 [delta]。 */
-    suspend fun incrementCompletedPomodoros(id: Long, delta: Int = 1)
-
     suspend fun get(id: Long): TaskItem?
 }
 

@@ -141,11 +141,6 @@ class StatsViewModel(
         viewModelScope.launch {
             val inserted = runCatching { sessionRepository.insert(session) }
             if (inserted.isSuccess) {
-                val taskId = session.taskId
-                if (taskId != null) {
-                    runCatching { taskRepository.incrementCompletedPomodoros(taskId, 1) }
-                        .onFailure { Log.w(TAG, "手动记录关联任务番茄数 +1 失败: taskId=$taskId", it) }
-                }
                 _messageRes.value = R.string.ui_manual_saved
                 _savingManual.value = false
                 onDone(true)
@@ -190,18 +185,6 @@ class StatsViewModel(
             val updated = runCatching { sessionRepository.updateManual(edited) }
             val ok = updated.getOrNull() == true
             if (ok) {
-                val oldTaskId = original.taskId
-                val newTaskId = edited.taskId
-                if (oldTaskId != newTaskId) {
-                    if (oldTaskId != null) {
-                        runCatching { taskRepository.incrementCompletedPomodoros(oldTaskId, -1) }
-                            .onFailure { Log.w(TAG, "编辑手动记录时旧任务番茄数 -1 失败: taskId=$oldTaskId", it) }
-                    }
-                    if (newTaskId != null) {
-                        runCatching { taskRepository.incrementCompletedPomodoros(newTaskId, 1) }
-                            .onFailure { Log.w(TAG, "编辑手动记录时新任务番茄数 +1 失败: taskId=$newTaskId", it) }
-                    }
-                }
                 _messageRes.value = R.string.ui_manual_updated
                 _savingManual.value = false
                 onDone(true)
@@ -236,11 +219,6 @@ class StatsViewModel(
             val deleted = runCatching { sessionRepository.deleteManual(session.id) }
             val ok = deleted.getOrNull() == true
             if (ok) {
-                val taskId = session.taskId
-                if (taskId != null) {
-                    runCatching { taskRepository.incrementCompletedPomodoros(taskId, -1) }
-                        .onFailure { Log.w(TAG, "删除手动记录后关联任务番茄数 -1 失败: taskId=$taskId", it) }
-                }
                 _messageRes.value = R.string.ui_manual_deleted
                 _savingManual.value = false
                 onDone(true)
@@ -265,11 +243,11 @@ class StatsViewModel(
                     endExclusive = windowEnd(window, zone),
                 )
             }.getOrDefault(emptyList())
-            val focusSessions = sessions.filter { it.phase == Phase.FOCUS }
+            val focusSessions = sessions.filter { it.phase == Phase.FOCUS && it.completed }
             _detail.value = StatsDetail(
                 window = window,
                 focusMinutes = (focusSessions.sumOf { it.durationMs } / 60_000L).toInt(),
-                pomodoros = focusSessions.count { it.completed },
+                pomodoros = focusSessions.size,
                 sessions = sessions,
             )
         }

@@ -23,6 +23,8 @@ interface Timer {
     val state: StateFlow<TimerUiState>
 
     fun start()
+    /** 仅在当前番茄完成后的 30 秒选择窗口内有效。 */
+    fun startOvertime()
     fun pause()
     fun resume()
     fun toggle()

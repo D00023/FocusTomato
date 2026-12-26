@@ -50,7 +50,22 @@ data class TimerUiState(
     val phaseStartedAt: Long? = null,
     /** 当前阶段实际专注的毫秒数（暂停时间不计入）。 */
     val activeElapsedMs: Long = 0L,
+    val continuous: Boolean = false,
+    val finishedBlocks: Int = 0,
+    val overtime: Boolean = false,
+    val offerSeconds: Int = 0,
+    val learning: Boolean = false,
 ) {
+    val hasOffer: Boolean get() = offerSeconds > 0
+    val displayMs: Long
+        get() = when {
+            continuous -> (finishedBlocks * phaseTotalMs + activeElapsedMs) / 1000 * 1000
+            overtime -> (activeElapsedMs - phaseTotalMs).coerceAtLeast(0L) / 1000 * 1000
+            else -> remainingMs
+        }
+
+    val clockText: String get() = (if (overtime) "+" else "") + formatClock(displayMs)
+
     val progress: Float
         get() = if (phaseTotalMs <= 0L) {
             0f
@@ -113,15 +128,20 @@ data class AppSettings(
     /**
      * 常驻倒计时圆球浮窗（v1.2.7）。
      *
-     * 开启后，当 App 退到后台时在屏幕上显示一个倒计时圆球（待机/专注/暂停都会显示），
+     * 开启后，当 App 退到后台时在屏幕上显示一个倒计时圆球（学习期间含暂停和阶段间等待），
      * 回到 App 自动收起。需要系统「显示在其他应用上层」（悬浮窗）权限；默认关闭。
      * 浮窗本身的位置等偏好保存在独立的小型 SharedPreferences 中，不随设置备份迁移。
      */
     val floatingOrbEnabled: Boolean = false,
+    val continuousFocus: Boolean = false,
+    val milestoneAlert: Boolean = false,
+    val proportionalBreak: Boolean = false,
+    val breakLimitMinutes: Int = 30,
+    val breakWarningSeconds: Int = 0,
 ) {
     fun focusDurationMs(): Long = focusMinutes.coerceIn(1, 180) * 60_000L
     fun shortBreakDurationMs(): Long = shortBreakMinutes.coerceIn(1, 60) * 60_000L
-    fun longBreakDurationMs(): Long = longBreakMinutes.coerceIn(1, 90) * 60_000L
+    fun longBreakDurationMs(): Long = longBreakMinutes.coerceIn(1, 120) * 60_000L
 
     fun durationMsFor(phase: Phase): Long = when (phase) {
         Phase.FOCUS -> focusDurationMs()
@@ -151,6 +171,25 @@ data class TaskItem(
         else (completedPomodoros.toFloat() / estimatedPomodoros.toFloat()).coerceIn(0f, 1f)
 }
 
+/** activeMs 为暂停瞬间本番茄已累计的有效时长。墙钟只用于展示起止时间。 */
+data class PauseSpan(val start: Long, val end: Long, val activeMs: Long, val durationMs: Long)
+
+data class SessionTrace(
+    val token: String? = null,
+    val continuous: Boolean = false,
+    val pauses: List<PauseSpan> = emptyList(),
+) {
+    fun longestRun(durationMs: Long): Long {
+        var previous = 0L
+        var longest = 0L
+        for (pause in pauses) {
+            longest = maxOf(longest, pause.activeMs - previous)
+            previous = pause.activeMs
+        }
+        return maxOf(longest, durationMs - previous)
+    }
+}
+
 /** 一段计时记录。自然结束 completed=true；用户跳过/中止 completed=false。 */
 data class FocusSession(
     val id: Long = 0L,
@@ -164,6 +203,7 @@ data class FocusSession(
     /** 计划时长。手动补记的专注记录没有计划时长，约定为 0。 */
     val plannedMs: Long,
     val completed: Boolean,
+    val trace: SessionTrace = SessionTrace(),
 ) {
     /**
      * 是否为「手动添加」的专注记录。

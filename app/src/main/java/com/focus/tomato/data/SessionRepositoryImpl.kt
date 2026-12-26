@@ -1,6 +1,5 @@
 package com.focus.tomato.data
 
-import android.database.sqlite.SQLiteConstraintException
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import com.focus.tomato.data.db.DbSchema
@@ -32,7 +31,10 @@ import kotlinx.coroutines.withContext
  * 统计口径由纯函数 [StatsCalculator] 定义；这里额外负责从 tasks 表统计
  * "今天完成的任务数"（按本地自然日过滤 completed_at），并与会话数据一起交给计算器。
  */
-class SessionRepositoryImpl(private val database: FocusDatabase) : SessionRepository {
+class SessionRepositoryImpl(
+    private val database: FocusDatabase,
+    private val tasks: TaskRepositoryImpl,
+) : SessionRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -60,49 +62,68 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
         refreshStatsQuietly()
     }
 
-    override suspend fun insert(session: FocusSession): Long = withContext(Dispatchers.IO) {
+    private suspend fun <T> write(block: (SQLiteDatabase) -> T): T = withContext(Dispatchers.IO) {
         val db = database.writableDatabase
-        val id = insertSession(db, session)
+        db.beginTransaction()
+        val result = try {
+            block(db).also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
         publish(db)
+        tasks.reload()
+        result
+    }
+
+    override suspend fun insert(session: FocusSession): Long = write { db ->
+        // 相同 token 表示同一番茄的重试或超时追加。只允许延长，禁止重复增加任务进度。
+        val token = session.trace.token
+        if (token != null) {
+            val existing = db.rawQuery(
+                "SELECT id, duration_ms FROM sessions WHERE session_token = ?", arrayOf(token),
+            ).use { if (it.moveToFirst()) it.getLong(0) to it.getLong(1) else null }
+            if (existing != null) {
+                if (session.durationMs > existing.second) {
+                    val values = session.toContentValues(null).apply {
+                        remove(DbSchema.COL_TASK_ID)
+                        remove(DbSchema.COL_TASK_TITLE)
+                    }
+                    db.update(DbSchema.TABLE_SESSIONS, values, "session_token = ?", arrayOf(token))
+                }
+                return@write existing.first
+            }
+        }
+        val taskId = session.taskId?.takeIf { db.taskExists(it) }
+        val id = db.insertOrThrow(DbSchema.TABLE_SESSIONS, null, session.toContentValues(taskId))
+        if (session.completed && session.phase == Phase.FOCUS) tasks.changeProgress(db, taskId, 1)
         id
     }
 
-    /**
-     * 仅更新手动补记的专注记录。
-     *
-     * WHERE 里带上 `planned_ms <= 0 AND phase = 'FOCUS'`，即使上层误传了自动计时产生的
-     * 会话 id，也不会改动自动记录（返回 false）。任务已被删除时安全降级为无关联任务，
-     * 与插入路径同样兜底外键约束。更新后立即刷新最近记录与统计快照。
-     */
-    override suspend fun updateManual(session: FocusSession): Boolean = withContext(Dispatchers.IO) {
-        if (!session.isManual || session.id <= 0L) return@withContext false
-        val db = database.writableDatabase
-        val where = "${DbSchema.COL_ID} = ? AND ${DbSchema.COL_PLANNED_MS} <= 0 AND ${DbSchema.COL_PHASE} = ?"
-        val args = arrayOf(session.id.toString(), Phase.FOCUS.name)
-        val resolvedTaskId = session.taskId?.takeIf { db.taskExists(it) }
-        val rows = try {
-            db.update(DbSchema.TABLE_SESSIONS, session.toContentValues(resolvedTaskId), where, args)
-        } catch (_: SQLiteConstraintException) {
-            db.update(DbSchema.TABLE_SESSIONS, session.toContentValues(null), where, args)
-        }
-        if (rows > 0) publish(db)
-        rows > 0
+    override suspend fun updateManual(session: FocusSession): Boolean {
+        if (!session.isManual || !session.completed) return false
+        return changeManual(session.id, session)
     }
 
-    /**
-     * 仅删除手动补记的专注记录（同样用 `planned_ms <= 0 AND phase = 'FOCUS'` 守卫）。
-     * 自动计时产生的会话不受影响；删除成功后立即刷新最近记录与统计快照。
-     */
-    override suspend fun deleteManual(id: Long): Boolean = withContext(Dispatchers.IO) {
-        if (id <= 0L) return@withContext false
-        val db = database.writableDatabase
-        val rows = db.delete(
-            DbSchema.TABLE_SESSIONS,
-            "${DbSchema.COL_ID} = ? AND ${DbSchema.COL_PLANNED_MS} <= 0 AND ${DbSchema.COL_PHASE} = ?",
-            arrayOf(id.toString(), Phase.FOCUS.name),
-        )
-        if (rows > 0) publish(db)
-        rows > 0
+    override suspend fun deleteManual(id: Long): Boolean = changeManual(id, null)
+
+    private suspend fun changeManual(id: Long, replacement: FocusSession?): Boolean = write { db ->
+        val args = arrayOf(id.toString())
+        val where = "id = ? AND planned_ms <= 0 AND phase = 'FOCUS' AND completed = 1"
+        val oldTask = db.rawQuery("SELECT task_id FROM sessions WHERE $where", args).use {
+            if (!it.moveToFirst()) return@write false
+            if (it.isNull(0)) null else it.getLong(0)
+        }
+        val newTask = replacement?.taskId?.takeIf { db.taskExists(it) }
+        if (replacement == null) {
+            db.delete(DbSchema.TABLE_SESSIONS, where, args)
+        } else {
+            db.update(DbSchema.TABLE_SESSIONS, replacement.toContentValues(newTask), where, args)
+        }
+        if (oldTask != newTask) {
+            tasks.changeProgress(db, oldTask, -1)
+            tasks.changeProgress(db, newTask, 1)
+        }
+        true
     }
 
     override suspend fun todayPomodoroCount(): Int = withContext(Dispatchers.IO) {
@@ -142,22 +163,8 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
         }
     }
 
-    /**
-     * 写入一条会话。
-     *
-     * 外键已开启：若关联任务在插入前被删除，先做存在性校验把它降级为"无关联任务"；
-     * 极端的竞态（校验后、插入前被删）再兜底重试一次，保证记录统计这个动作永不崩溃。
-     */
-    private fun insertSession(db: SQLiteDatabase, session: FocusSession): Long {
-        val resolvedTaskId = session.taskId?.takeIf { db.taskExists(it) }
-        return try {
-            db.insertOrThrow(DbSchema.TABLE_SESSIONS, null, session.toContentValues(resolvedTaskId))
-        } catch (_: SQLiteConstraintException) {
-            db.insertOrThrow(DbSchema.TABLE_SESSIONS, null, session.toContentValues(null))
-        }
-    }
-
     /** 记录变化后刷新两个快照；单独失败只记日志，避免统计页因脏数据整体崩溃。 */
+    @Synchronized
     private fun publish(db: SQLiteDatabase) {
         runCatching {
             recent.value = queryRecent(db)
@@ -177,17 +184,6 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
         }
     }
 
-    /** 一次性取出全历史 completed FOCUS 会话，交给 [StatsCalculator] 聚合。 */
-    private fun queryCompletedFocusSessions(db: SQLiteDatabase): List<FocusSession> = db.rawQuery(
-        "SELECT ${DbSchema.SESSION_COLUMNS} FROM ${DbSchema.TABLE_SESSIONS} " +
-            "WHERE ${DbSchema.COL_PHASE} = ? AND ${DbSchema.COL_COMPLETED} = 1",
-        arrayOf(Phase.FOCUS.name),
-    ).use { cursor ->
-        buildList {
-            while (cursor.moveToNext()) add(cursor.toFocusSession())
-        }
-    }
-
     /** 今天完成的任务数：按 completed_at 落在本地自然日区间内统计。 */
     private fun countCompletedTasksToday(db: SQLiteDatabase, window: DayWindow): Int =
         db.rawQuery(
@@ -201,12 +197,14 @@ class SessionRepositoryImpl(private val database: FocusDatabase) : SessionReposi
 
     private fun computeStats(db: SQLiteDatabase, now: Long, zone: ZoneId): StatsSummary {
         val window = StatsCalculator.dayWindow(now, zone)
-        return StatsCalculator.compute(
-            now = now,
-            zone = zone,
-            sessions = queryCompletedFocusSessions(db),
-            completedTasksToday = countCompletedTasksToday(db, window),
-        )
+        return StatsCalculator.aggregate(now, zone, countCompletedTasksToday(db, window)) { add ->
+            db.rawQuery(
+                "SELECT started_at, duration_ms FROM sessions WHERE phase = 'FOCUS' AND completed = 1",
+                null,
+            ).use { cursor ->
+                while (cursor.moveToNext()) add(cursor.getLong(0), cursor.getLong(1))
+            }
+        }
     }
 
     private suspend fun refreshRecentQuietly() {

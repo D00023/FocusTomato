@@ -16,6 +16,22 @@ import org.junit.Test
  * 待机（IDLE）绝不显示；圆球并入计时前台服务后不再有独立的「浮窗服务是否存活」开关。
  */
 class FloatingOrbPolicyTest {
+    @Test
+    fun betweenPhasesRequiresAnActiveLearningSession() {
+        for (learning in listOf(true, false)) {
+            for (enabled in listOf(true, false)) {
+                for (granted in listOf(true, false)) {
+                    for (foreground in listOf(true, false)) {
+                        assertEquals(
+                            learning && enabled && granted && !foreground,
+                            FloatingOrbPolicy.shouldShowOverlay(enabled, granted, foreground, TimerStatus.IDLE, learning),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
 
     private fun runningState(
         phase: Phase = Phase.FOCUS,

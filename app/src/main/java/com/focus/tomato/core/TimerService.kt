@@ -23,7 +23,6 @@ import com.focus.tomato.domain.Timer
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
-import com.focus.tomato.domain.model.formatClock
 import com.focus.tomato.overlay.FloatingOrbOverlay
 import com.focus.tomato.overlay.OrbAction
 import com.focus.tomato.ui.util.hasOverlayPermission
@@ -49,7 +48,7 @@ import kotlinx.coroutines.launch
  * - 通知权限被拒（Android 13+）或厂商限制时只降级、不崩溃。
  * - 倒计时圆球（v1.2.8）：圆球不再使用独立的前台服务，而是由本服务在「计时进行中
  *   （RUNNING / PAUSED）、App 在后台、用户开启开关且已授予悬浮窗权限」时显示；
- *   待机（IDLE）时服务本来就会停止，因此不会留下任何浮窗服务、通知或悬浮层。
+ *   阶段间等待保留同一服务和静态浮窗，结束学习时一并退出。
  *   圆球和通知都只按秒刷新：RUNNING 时 200ms 的 tick 不会造成 5 次/秒的重复更新。
  */
 class TimerService : Service() {
@@ -146,7 +145,7 @@ class TimerService : Service() {
     }
 
     private fun onTimerState(state: TimerUiState) {
-        if (state.isIdle) {
+        if (state.isIdle && (resolveTimer() as? TimerManager)?.needsService(state) != true) {
             releaseWakeLock()
             hideOrb()
             stopSelfSafely()
@@ -176,17 +175,23 @@ class TimerService : Service() {
      * 圆球显示判定与节流刷新。
      *
      * 只在计时会话活动（RUNNING / PAUSED）、App 在后台、用户开启开关且已授权时显示；
-     * 其余情况（包括待机 IDLE、回到 App 前台、关闭开关、撤销权限）立即移除窗口。
+     * 其余情况（包括学习会话结束、回到 App 前台、关闭开关、撤销权限）立即移除窗口。
      * 运行中计时状态每 200ms 更新一次，但只有秒级签名 [FloatingOrbPolicy.orbRenderKey]
      * 变化时才调用 `updateState`，因此圆球最多每秒刷新一次。
      */
     private fun onOrbSnapshot(snapshot: OrbUiSnapshot) {
         val granted = runCatching { hasOverlayPermission() }.getOrDefault(false)
+        if (snapshot.state.isIdle && !snapshot.state.hasOffer && (!granted || !snapshot.enabled)) {
+            hideOrb()
+            stopSelfSafely()
+            return
+        }
         val shouldShow = FloatingOrbPolicy.shouldShowOverlay(
             enabled = snapshot.enabled,
             overlayGranted = granted,
             appInForeground = snapshot.appInForeground,
             status = snapshot.state.status,
+            learning = snapshot.state.learning,
         )
         if (!shouldShow) {
             hideOrb()
@@ -222,6 +227,7 @@ class TimerService : Service() {
             }
 
             OrbAction.SKIP -> timer.skip()
+            OrbAction.OVERTIME -> timer.startOvertime()
             OrbAction.STOP -> timer.stop()
             OrbAction.OPEN_APP -> openApp()
         }
@@ -236,9 +242,7 @@ class TimerService : Service() {
 
     /** 秒级签名：只有秒数/阶段/状态/任务/周期变化才重发通知，避免每 200ms 刷新。 */
     private fun signatureOf(state: TimerUiState): String {
-        val seconds = (state.remainingMs.coerceAtLeast(0L) + 999L) / 1000L
-        return "${state.phase}|${state.status}|$seconds|${state.activeTaskId}|" +
-            "${state.cycleIndex}|${state.completedPomodorosToday}|${state.activeTaskTitle}"
+        return FloatingOrbPolicy.orbRenderKey(state) + "|" + state.completedPomodorosToday
     }
 
     // ------------------------------------------------------------ 前台通知
@@ -309,17 +313,21 @@ class TimerService : Service() {
         val title = when (state.status) {
             TimerStatus.RUNNING -> getString(
                 R.string.notif_format_running,
-                phaseTitle(state.phase),
-                formatClock(state.remainingMs),
+                when {
+                    state.continuous -> getString(R.string.timing_continuous)
+                    state.overtime -> getString(R.string.timing_overtime)
+                    else -> phaseTitle(state.phase)
+                },
+                state.clockText,
             )
 
             TimerStatus.PAUSED -> getString(
                 R.string.notif_format_running,
                 getString(R.string.notif_title_paused),
-                formatClock(state.remainingMs),
+                state.clockText,
             )
 
-            TimerStatus.IDLE -> getString(R.string.notif_title_idle)
+            TimerStatus.IDLE -> getString(R.string.notif_format_running, state.phase.label, state.clockText)
         }
         val builder = NotificationCompat.Builder(this, CHANNEL_ID_TIMER)
             .setSmallIcon(R.drawable.ic_notification)
@@ -341,17 +349,25 @@ class TimerService : Service() {
         }
 
         when (state.status) {
-            TimerStatus.RUNNING -> builder
-                .addAction(action(android.R.drawable.ic_media_pause, R.string.notif_action_pause, TimerActionReceiver.ACTION_PAUSE))
-                .addAction(action(android.R.drawable.ic_media_next, R.string.notif_action_skip, TimerActionReceiver.ACTION_SKIP))
-                .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, R.string.notif_action_stop, TimerActionReceiver.ACTION_STOP))
-
-            TimerStatus.PAUSED -> builder
-                .addAction(action(android.R.drawable.ic_media_play, R.string.notif_action_resume, TimerActionReceiver.ACTION_RESUME))
-                .addAction(action(android.R.drawable.ic_media_next, R.string.notif_action_skip, TimerActionReceiver.ACTION_SKIP))
-                .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, R.string.notif_action_stop, TimerActionReceiver.ACTION_STOP))
-
-            TimerStatus.IDLE -> Unit
+            TimerStatus.RUNNING -> builder.addAction(
+                action(android.R.drawable.ic_media_pause, R.string.notif_action_pause, TimerActionReceiver.ACTION_PAUSE),
+            )
+            TimerStatus.PAUSED -> builder.addAction(
+                action(android.R.drawable.ic_media_play, R.string.notif_action_resume, TimerActionReceiver.ACTION_RESUME),
+            )
+            TimerStatus.IDLE -> if (state.learning) builder.addAction(
+                action(android.R.drawable.ic_media_play,
+                    if (state.phase.isBreak) R.string.ui_action_start_break else R.string.ui_action_start_focus,
+                    TimerActionReceiver.ACTION_START),
+            )
+        }
+        if (state.hasOffer) {
+            builder.addAction(action(android.R.drawable.ic_media_play, R.string.timing_extend, TimerActionReceiver.ACTION_OVERTIME))
+        } else if ((state.phase.isBreak || !state.isIdle) && !state.continuous && !state.overtime) {
+            builder.addAction(action(android.R.drawable.ic_media_next, R.string.notif_action_skip, TimerActionReceiver.ACTION_SKIP))
+        }
+        if (!state.isIdle || state.learning) {
+            builder.addAction(action(android.R.drawable.ic_menu_close_clear_cancel, if (state.isIdle) R.string.timing_end else R.string.notif_action_stop, TimerActionReceiver.ACTION_STOP))
         }
         return builder.build()
     }
@@ -363,6 +379,9 @@ class TimerService : Service() {
     }
 
     private fun contentText(state: TimerUiState): String {
+        if (state.hasOffer) return getString(R.string.timing_offer, state.offerSeconds)
+        if (state.isIdle) return getString(if (state.phase.isBreak) R.string.timing_break_wait else R.string.timing_focus_wait)
+        if (state.continuous) return getString(R.string.timing_saved, state.finishedBlocks)
         val taskTitle = state.activeTaskTitle?.takeIf { it.isNotBlank() }
         return when {
             state.phase == Phase.FOCUS && taskTitle != null -> getString(
@@ -422,7 +441,7 @@ class TimerService : Service() {
      * 超时取「剩余时间 + 120 秒」，上限 6 小时；阶段切换或剩余时间变大时重新持锁。
      */
     private fun syncWakeLock(state: TimerUiState) {
-        if (state.status != TimerStatus.RUNNING) {
+        if (state.status != TimerStatus.RUNNING || state.overtime) {
             releaseWakeLock()
             return
         }

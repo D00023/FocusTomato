@@ -63,39 +63,61 @@ object StatsCalculator {
         zone: ZoneId,
         sessions: List<FocusSession>,
         completedTasksToday: Int,
+    ): StatsSummary = aggregate(now, zone, completedTasksToday) { add ->
+        for (session in sessions) {
+            if (session.phase == Phase.FOCUS && session.completed) add(session.startedAt, session.durationMs)
+        }
+    }
+
+    private class DayTotals(var count: Int = 0, var millis: Long = 0)
+
+    /** 流式读取起点和时长，内存随活跃天数增长，无需构造全历史会话对象。 */
+    internal fun aggregate(
+        now: Long,
+        zone: ZoneId,
+        completedTasksToday: Int,
+        read: (add: (Long, Long) -> Unit) -> Unit,
     ): StatsSummary {
         val today = localDate(now, zone)
-        val focusSessions = sessions.filter { it.phase == Phase.FOCUS && it.completed }
-
-        // 按本地日期分组；只有 completed FOCUS 会话会进入这里。
-        val sessionsByDate = HashMap<LocalDate, MutableList<FocusSession>>()
-        for (session in focusSessions) {
-            val date = localDate(session.startedAt, zone)
-            sessionsByDate.getOrPut(date) { mutableListOf() }.add(session)
+        val days = HashMap<LocalDate, DayTotals>()
+        val hours = LongArray(HOURS_PER_DAY)
+        var count = 0
+        var total = 0L
+        read { start, duration ->
+            val time = Instant.ofEpochMilli(start).atZone(zone)
+            val date = time.toLocalDate()
+            val day = days.getOrPut(date) { DayTotals() }
+            val millis = duration.coerceAtLeast(0)
+            day.count++
+            day.millis += millis
+            count++
+            total += millis
+            if (date == today) hours[time.hour] += millis
         }
-
-        val todaySessions = sessionsByDate[today].orEmpty()
-        val last7Days = buildDayStats(today, RECENT_DAYS, sessionsByDate)
-        val last30Days = buildDayStats(today, EXTENDED_DAYS, sessionsByDate)
-
-        val totalFocusMinutes = focusMinutesOf(focusSessions)
-        val activeDays = sessionsByDate.size
+        val last30Days = List(EXTENDED_DAYS) { index ->
+            val date = today.minusDays((EXTENDED_DAYS - 1 - index).toLong())
+            val day = days[date] ?: DayTotals()
+            DayStat(date, (day.millis / MS_PER_MINUTE).toInt(), day.count)
+        }
+        val last7Days = last30Days.takeLast(RECENT_DAYS)
+        val totalFocusMinutes = (total / MS_PER_MINUTE).toInt()
+        val activeDays = days.size
 
         return StatsSummary(
-            todayPomodoros = todaySessions.size,
-            todayFocusMinutes = focusMinutesOf(todaySessions),
+            todayPomodoros = last30Days.last().pomodoros,
+            todayFocusMinutes = last30Days.last().focusMinutes,
             todayCompletedTasks = completedTasksToday.coerceAtLeast(0),
             weekFocusMinutes = last7Days.sumOf { it.focusMinutes },
             weekPomodoros = last7Days.sumOf { it.pomodoros },
-            totalPomodoros = focusSessions.size,
+            totalPomodoros = count,
             totalFocusMinutes = totalFocusMinutes,
-            currentStreakDays = currentStreakDays(today, sessionsByDate.keys),
-            bestStreakDays = bestStreakDays(sessionsByDate.keys),
+            currentStreakDays = currentStreakDays(today, days.keys),
+            bestStreakDays = bestStreakDays(days.keys),
             averageDailyMinutes = if (activeDays == 0) 0 else totalFocusMinutes / activeDays,
             activeDays = activeDays,
             last7Days = last7Days,
             last30Days = last30Days,
-            hourlyFocusMinutes = hourlyFocusMinutes(todaySessions, zone),
+            hourlyFocusMinutes = hours.mapIndexed { hour, ms -> HourStat(hour, (ms / MS_PER_MINUTE).toInt()) },
         )
     }
 
@@ -116,29 +138,6 @@ object StatsCalculator {
         )
     }
 
-    /** 一组会话的总专注分钟数（毫秒求和后向下取整；脏数据里的负时长按 0 计）。 */
-    private fun focusMinutesOf(sessions: List<FocusSession>): Int =
-        (sessions.sumOf { it.durationMs.coerceAtLeast(0L) } / MS_PER_MINUTE).toInt()
-
-    /** 生成 [days] 天的 [DayStat] 列表：按日期升序，最后一项是 [today]。 */
-    private fun buildDayStats(
-        today: LocalDate,
-        days: Int,
-        sessionsByDate: Map<LocalDate, List<FocusSession>>,
-    ): List<DayStat> = (days - 1 downTo 0).map { offset ->
-        val date = today.minusDays(offset.toLong())
-        val sessions = sessionsByDate[date].orEmpty()
-        DayStat(
-            date = date,
-            focusMinutes = focusMinutesOf(sessions),
-            pomodoros = sessions.size,
-        )
-    }
-
-    /**
-     * 当前连续天数。今天已有番茄则从今天往前数；今天还没有则从昨天往前数
-     * （当天还没开始，不做断签处理）。
-     */
     private fun currentStreakDays(today: LocalDate, activeDates: Set<LocalDate>): Int {
         var cursor = if (today in activeDates) today else today.minusDays(1)
         var streak = 0
@@ -161,23 +160,5 @@ object StatsCalculator {
             previous = date
         }
         return best
-    }
-
-    /** 今天 24 小时的专注分钟分布：按 startedAt 的本地小时累加毫秒后整除以 60_000。 */
-    private fun hourlyFocusMinutes(
-        todaySessions: List<FocusSession>,
-        zone: ZoneId,
-    ): List<HourStat> {
-        val millisByHour = LongArray(HOURS_PER_DAY)
-        for (session in todaySessions) {
-            val hour = Instant.ofEpochMilli(session.startedAt).atZone(zone).hour
-            millisByHour[hour] += session.durationMs.coerceAtLeast(0L)
-        }
-        return (0 until HOURS_PER_DAY).map { hour ->
-            HourStat(
-                hour = hour,
-                focusMinutes = (millisByHour[hour] / MS_PER_MINUTE).toInt(),
-            )
-        }
     }
 }

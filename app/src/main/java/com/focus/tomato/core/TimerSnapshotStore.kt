@@ -3,6 +3,9 @@ package com.focus.tomato.core
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import com.focus.tomato.data.readTrace
+import com.focus.tomato.data.toJson
+import org.json.JSONObject
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.TimerStatus
 
@@ -30,13 +33,39 @@ internal class TimerSnapshotStore(context: Context) {
         if (phaseTotalMs <= 0L) return null
         val taskId = prefs.getLong(KEY_TASK_ID, NO_ID).takeIf { it != NO_ID }
         val phaseStartedAt = prefs.getLong(KEY_PHASE_STARTED_AT, NO_ID).takeIf { it != NO_ID }
+        val extra = JSONObject(prefs.getString("timing_details", null) ?: "{}")
         return TimerSnapshot(
+            trace = extra.optJSONObject("trace").readTrace(),
+            taskId = extra.optLong("taskId").takeIf { it > 0 },
+            taskTitle = extra.optString("taskTitle").takeIf { it.isNotBlank() },
+            blocks = extra.optInt("blocks"),
+            learning = extra.optBoolean("learning", phase.isBreak),
+            overtime = extra.optBoolean("overtime"),
+            offer = extra.optJSONObject("offer")?.let {
+                PhaseCompletion(
+                    phase = Phase.FOCUS,
+                    startedAtWallMs = it.getLong("start"),
+                    endedAtWallMs = it.getLong("end"),
+                    plannedMs = it.getLong("total"),
+                    durationMs = it.getLong("total"),
+                    taskId = it.optLong("taskId").takeIf { id -> id > 0 },
+                    taskTitle = it.optString("taskTitle").takeIf { title -> title.isNotBlank() },
+                    completed = true,
+                    trace = it.optJSONObject("trace").readTrace(),
+                )
+            },
+            offerMs = extra.optLong("offerMs"),
+            pauseWall = extra.optLong("pauseWall").takeIf { it > 0 },
+            pauseMs = extra.optLong("pauseMs"),
+            warned = extra.optBoolean("warned"),
+            fixedBreak = extra.optBoolean("fixedBreak"),
+            overdueMs = extra.optLong("overdueMs"),
             phase = phase,
             status = status,
             remainingMs = prefs.getLong(KEY_REMAINING_MS, phaseTotalMs).coerceAtLeast(0L),
             phaseTotalMs = phaseTotalMs,
             cycleIndex = prefs.getInt(KEY_CYCLE_INDEX, 0).coerceAtLeast(0),
-            cycleLength = prefs.getInt(KEY_CYCLE_LENGTH, DEFAULT_CYCLE_LENGTH).coerceIn(1, 10),
+            cycleLength = prefs.getInt(KEY_CYCLE_LENGTH, DEFAULT_CYCLE_LENGTH).coerceIn(1, 12),
             activeTaskId = taskId,
             activeTaskTitle = prefs.getString(KEY_TASK_TITLE, null)?.takeIf { it.isNotEmpty() },
             phaseStartedAt = phaseStartedAt,
@@ -52,6 +81,8 @@ internal class TimerSnapshotStore(context: Context) {
         val startedAt = prefs.getLong(KEY_PENDING_STARTED_AT, NO_ID).takeIf { it != NO_ID } ?: return null
         val taskId = prefs.getLong(KEY_PENDING_TASK_ID, NO_ID).takeIf { it != NO_ID }
         return PhaseCompletion(
+            trace = JSONObject(prefs.getString("pending_trace", null) ?: "{}").readTrace(),
+            extension = prefs.getBoolean("pending_extension", false),
             phase = phase,
             startedAtWallMs = startedAt,
             endedAtWallMs = prefs.getLong(KEY_PENDING_ENDED_AT, startedAt),
@@ -70,7 +101,36 @@ internal class TimerSnapshotStore(context: Context) {
      */
     @SuppressLint("ApplySharedPref") // 进程随时可能被杀，快照/待补录标记必须同步落盘，不能用异步 apply()。
     fun write(snapshot: TimerSnapshot, pending: PhaseCompletion?, blocking: Boolean) {
+        val extra = with(snapshot) {
+            JSONObject().apply {
+                put("trace", trace.toJson())
+                put("taskId", taskId)
+                put("taskTitle", taskTitle)
+                put("overtime", overtime)
+                put("blocks", blocks)
+                put("learning", learning)
+                put("offerMs", offerMs)
+                put("pauseWall", pauseWall)
+                put("pauseMs", pauseMs)
+                put("warned", warned)
+                put("fixedBreak", fixedBreak)
+                put("overdueMs", overdueMs)
+                offer?.let { event ->
+                    put("offer", JSONObject().apply {
+                        put("start", event.startedAtWallMs)
+                        put("end", event.endedAtWallMs)
+                        put("total", event.plannedMs)
+                        put("taskId", event.taskId)
+                        put("taskTitle", event.taskTitle)
+                        put("trace", event.trace.toJson())
+                    })
+                }
+            }
+        }
         val editor = prefs.edit()
+            .putString("timing_details", extra.toString())
+            .putString("pending_trace", pending?.trace?.toJson()?.toString())
+            .putBoolean("pending_extension", pending?.extension == true)
             .putString(KEY_PHASE, snapshot.phase.name)
             .putString(KEY_STATUS, snapshot.status.name)
             .putLong(KEY_REMAINING_MS, snapshot.remainingMs)
@@ -105,7 +165,7 @@ internal class TimerSnapshotStore(context: Context) {
                 .remove(KEY_PENDING_COMPLETED)
         }
         if (blocking) {
-            editor.commit()
+            check(editor.commit()) { "计时快照保存失败" }
         } else {
             editor.apply()
         }

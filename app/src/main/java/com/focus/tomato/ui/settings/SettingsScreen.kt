@@ -231,6 +231,55 @@ private fun SettingsScreen(
                 }
             }
             item {
+                SettingGroup(title = stringResource(R.string.timing_group)) {
+                    SwitchRow(
+                        title = stringResource(R.string.timing_continuous),
+                        description = stringResource(R.string.timing_continuous_desc),
+                        checked = settings.continuousFocus,
+                        onCheckedChange = viewModel::setContinuousFocus,
+                    )
+                    if (settings.continuousFocus) {
+                        SettingDivider()
+                        SwitchRow(
+                            title = stringResource(R.string.timing_milestone),
+                            description = stringResource(R.string.timing_milestone_desc),
+                            checked = settings.milestoneAlert,
+                            onCheckedChange = viewModel::setMilestoneAlert,
+                        )
+                    }
+                    SettingDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.timing_proportional),
+                        description = stringResource(R.string.timing_proportional_desc),
+                        checked = settings.proportionalBreak,
+                        onCheckedChange = viewModel::setProportionalBreak,
+                    )
+                    if (settings.proportionalBreak) {
+                        SettingDivider()
+                        ValueRow(
+                            title = stringResource(R.string.timing_limit),
+                            value = stringResource(R.string.ui_settings_value_minutes, settings.breakLimitMinutes),
+                            onClick = { picker = PICKER_LIMIT },
+                        )
+                    }
+                    SettingDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.timing_warning),
+                        description = stringResource(R.string.timing_warning_desc),
+                        checked = settings.breakWarningSeconds > 0,
+                        onCheckedChange = { viewModel.setBreakWarningSeconds(if (it) 30 else 0) },
+                    )
+                    if (settings.breakWarningSeconds > 0) {
+                        SettingDivider()
+                        ValueRow(
+                            title = stringResource(R.string.timing_lead),
+                            value = stringResource(R.string.timing_lead_value, settings.breakWarningSeconds),
+                            onClick = { picker = PICKER_LEAD },
+                        )
+                    }
+                }
+            }
+            item {
                 SettingGroup(title = stringResource(R.string.ui_settings_group_floating)) {
                     SwitchRow(
                         title = stringResource(R.string.ui_settings_floating_orb),
@@ -455,6 +504,22 @@ private fun SettingsScreen(
         )
     }
 
+    if (picker == PICKER_LEAD || picker == PICKER_LIMIT) {
+        val lead = picker == PICKER_LEAD
+        NumberStepperDialog(
+            title = stringResource(if (lead) R.string.timing_lead else R.string.timing_limit),
+            value = if (lead) settings.breakWarningSeconds else settings.breakLimitMinutes,
+            range = if (lead) 1..600 else 1..120,
+            step = 1,
+            unit = stringResource(if (lead) R.string.timing_seconds else R.string.ui_picker_minutes_unit),
+            presets = if (lead) listOf(15, 30, 60, 120) else listOf(10, 15, 30, 60),
+            onConfirm = {
+                picker = ""
+                if (lead) viewModel.setBreakWarningSeconds(it) else viewModel.setBreakLimitMinutes(it)
+            },
+            onDismiss = { picker = "" },
+        )
+    }
     if (picker == PICKER_FOCUS) {
         NumberStepperDialog(
             title = stringResource(R.string.ui_picker_title_focus),
@@ -576,6 +641,8 @@ private fun SettingsScreen(
 private const val PICKER_FOCUS = "focus"
 private const val PICKER_SHORT_BREAK = "short_break"
 private const val PICKER_LONG_BREAK = "long_break"
+private const val PICKER_LEAD = "lead"
+private const val PICKER_LIMIT = "break_limit"
 private const val PICKER_CYCLES = "cycles"
 
 @Composable

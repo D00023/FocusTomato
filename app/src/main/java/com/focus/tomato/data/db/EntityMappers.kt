@@ -2,6 +2,9 @@ package com.focus.tomato.data.db
 
 import android.content.ContentValues
 import android.database.Cursor
+import com.focus.tomato.data.readTrace
+import com.focus.tomato.data.toJson
+import org.json.JSONObject
 import android.database.sqlite.SQLiteDatabase
 import com.focus.tomato.domain.model.FocusSession
 import com.focus.tomato.domain.model.Phase
@@ -49,6 +52,7 @@ internal fun Cursor.toFocusSession(): FocusSession = FocusSession(
     endedAt = getLong(getColumnIndexOrThrow(DbSchema.COL_ENDED_AT)),
     durationMs = getLong(getColumnIndexOrThrow(DbSchema.COL_DURATION_MS)),
     plannedMs = getLong(getColumnIndexOrThrow(DbSchema.COL_PLANNED_MS)),
+    trace = getString(getColumnIndexOrThrow(DbSchema.COL_TRACE))?.let { JSONObject(it) }.readTrace(),
     completed = getInt(getColumnIndexOrThrow(DbSchema.COL_COMPLETED)) != 0,
 )
 
@@ -80,6 +84,8 @@ internal fun FocusSession.toContentValues(resolvedTaskId: Long?): ContentValues 
         put(DbSchema.COL_TASK_ID, resolvedTaskId)
     }
     put(DbSchema.COL_TASK_TITLE, taskTitle.orEmpty())
+    put(DbSchema.COL_TOKEN, trace.token)
+    put(DbSchema.COL_TRACE, trace.toJson().toString())
     put(DbSchema.COL_PHASE, phase.name)
     put(DbSchema.COL_STARTED_AT, startedAt)
     put(DbSchema.COL_ENDED_AT, endedAt)

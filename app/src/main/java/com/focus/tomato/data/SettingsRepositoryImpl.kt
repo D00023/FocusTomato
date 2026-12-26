@@ -37,6 +37,11 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
  * 启用 DataStore 而不使用 SharedPreferences：异步、事务性、无 commit/apply 阻塞。
  */
 private object SettingsKeys {
+    val CONTINUOUS_FOCUS = booleanPreferencesKey("continuous_focus")
+    val MILESTONE_ALERT = booleanPreferencesKey("milestone_alert")
+    val PROPORTIONAL_BREAK = booleanPreferencesKey("proportional_break")
+    val BREAK_LIMIT_MINUTES = intPreferencesKey("break_limit_minutes")
+    val BREAK_WARNING_SECONDS = intPreferencesKey("break_warning_seconds")
     val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
     val SHORT_BREAK_MINUTES = intPreferencesKey("short_break_minutes")
     val LONG_BREAK_MINUTES = intPreferencesKey("long_break_minutes")
@@ -118,6 +123,11 @@ private fun Preferences.toAppSettings(): AppSettings {
                 ?: defaults.dailyGoalMinutes,
             themeMode = parseThemeMode(this[SettingsKeys.THEME_MODE]),
             dynamicColor = this[SettingsKeys.DYNAMIC_COLOR] ?: defaults.dynamicColor,
+            continuousFocus = this[SettingsKeys.CONTINUOUS_FOCUS] ?: defaults.continuousFocus,
+            milestoneAlert = this[SettingsKeys.MILESTONE_ALERT] ?: defaults.milestoneAlert,
+            proportionalBreak = this[SettingsKeys.PROPORTIONAL_BREAK] ?: defaults.proportionalBreak,
+            breakLimitMinutes = this[SettingsKeys.BREAK_LIMIT_MINUTES] ?: defaults.breakLimitMinutes,
+            breakWarningSeconds = this[SettingsKeys.BREAK_WARNING_SECONDS] ?: defaults.breakWarningSeconds,
             floatingOrbEnabled = this[SettingsKeys.FLOATING_ORB_ENABLED] ?: defaults.floatingOrbEnabled,
         ),
     )
@@ -148,5 +158,10 @@ private fun MutablePreferences.writeAll(settings: AppSettings) {
     this[SettingsKeys.DAILY_GOAL_MINUTES] = settings.dailyGoalMinutes
     this[SettingsKeys.THEME_MODE] = settings.themeMode.name
     this[SettingsKeys.DYNAMIC_COLOR] = settings.dynamicColor
+    this[SettingsKeys.CONTINUOUS_FOCUS] = settings.continuousFocus
+    this[SettingsKeys.MILESTONE_ALERT] = settings.milestoneAlert
+    this[SettingsKeys.PROPORTIONAL_BREAK] = settings.proportionalBreak
+    this[SettingsKeys.BREAK_LIMIT_MINUTES] = settings.breakLimitMinutes
+    this[SettingsKeys.BREAK_WARNING_SECONDS] = settings.breakWarningSeconds
     this[SettingsKeys.FLOATING_ORB_ENABLED] = settings.floatingOrbEnabled
 }

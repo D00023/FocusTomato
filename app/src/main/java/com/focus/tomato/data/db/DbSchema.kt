@@ -35,6 +35,8 @@ internal object DbSchema {
     const val COL_ENDED_AT = "ended_at"
     const val COL_DURATION_MS = "duration_ms"
     const val COL_PLANNED_MS = "planned_ms"
+    const val COL_TOKEN = "session_token"
+    const val COL_TRACE = "session_trace"
     const val COL_COMPLETED = "completed"
 
     /** 查询/映射统一使用的列顺序，Cursor 映射与 SQL 投影都引用它。 */
@@ -42,7 +44,7 @@ internal object DbSchema {
         "$COL_COMPLETED_POMODOROS, $COL_IS_DONE, $COL_CREATED_AT, $COL_COMPLETED_AT"
 
     val SESSION_COLUMNS: String = "$COL_ID, $COL_TASK_ID, $COL_TASK_TITLE, $COL_PHASE, $COL_STARTED_AT, " +
-        "$COL_ENDED_AT, $COL_DURATION_MS, $COL_PLANNED_MS, $COL_COMPLETED"
+        "$COL_ENDED_AT, $COL_DURATION_MS, $COL_PLANNED_MS, $COL_COMPLETED, $COL_TOKEN, $COL_TRACE"
 
     /**
      * 任务列表排序契约：未完成在前（createdAt 倒序），已完成在后（completedAt 倒序）。
@@ -81,20 +83,18 @@ internal object DbSchema {
             $COL_DURATION_MS INTEGER NOT NULL,
             $COL_PLANNED_MS INTEGER NOT NULL,
             $COL_COMPLETED INTEGER NOT NULL,
+            $COL_TOKEN TEXT,
+            $COL_TRACE TEXT,
             FOREIGN KEY ($COL_TASK_ID) REFERENCES $TABLE_TASKS($COL_ID) ON DELETE SET NULL
         )
         """.trimIndent(),
     )
 
     val CREATE_INDEX_STATEMENTS: List<String> = listOf(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_session_token ON $TABLE_SESSIONS($COL_TOKEN)",
         "CREATE INDEX IF NOT EXISTS idx_sessions_started_at ON $TABLE_SESSIONS($COL_STARTED_AT)",
         "CREATE INDEX IF NOT EXISTS idx_sessions_phase ON $TABLE_SESSIONS($COL_PHASE)",
         "CREATE INDEX IF NOT EXISTS idx_tasks_is_done ON $TABLE_TASKS($COL_IS_DONE)",
     )
 
-    /** 重建兜底用：先删子表（有外键）再删父表；索引随表一起删除。 */
-    val DROP_STATEMENTS: List<String> = listOf(
-        "DROP TABLE IF EXISTS $TABLE_SESSIONS",
-        "DROP TABLE IF EXISTS $TABLE_TASKS",
-    )
 }

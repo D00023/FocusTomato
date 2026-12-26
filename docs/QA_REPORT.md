@@ -1,4 +1,13 @@
-# QA 验收报告 — 番茄专注 v1.2.8
+# 番茄专注验收报告
+
+## v1.3.0 · 2026-12-26
+
+- 正式版单元测试 104 项通过。Debug Lint 无错误，仍有警告。Release 构建及 APK v2 签名验证通过，使用 Android Debug 证书。
+- Android 15 模拟器从旧版覆盖安装调试包，关闭两项自动开始。各运行 1 分钟专注和休息，等待时均保留圆球，复用 TimerService 和通知 1001。超过 30 秒后仍能从圆球开始休息。结束学习后服务和圆球退出。
+- 第二轮从浮窗选择继续专注，数据库仅一条 64,206 毫秒记录。连续正计时另完成两轮，各计 60,000 毫秒，首轮暂停 2,625 毫秒单独记录，未满一轮的尾段未入账。
+- 再覆盖安装 v1.3.0 Release，冷启动显示连续正计时、单次 1 分钟和今日 4 个番茄。未在真机、API 26 或厂商省电环境复测。提醒音量与振感未实听实测。
+
+## v1.2.8 历史验收
 
 > 本报告记录 2026-11-10 在真实 Android 运行时（模拟器）上的验收过程与证据；v1.1.0（首页快捷设置）于 2026-12-01 补充验收；v1.2.0（阶段结束兜底提醒、统计明细）于 2026-12-07 补充验收；v1.2.1（横屏统计明细滚动、跨天专注时长显示修复）于 2026-12-08 补充验收；v1.2.2（后台阶段结束提醒、精确闹钟引导）于 2026-12-08 补充验收；v1.2.3（数据导出/导入备份）于 2026-12-08 补充验收；v1.2.4（手动添加专注记录、导入标题修复）于 2026-12-23 补充验收；v1.2.5（手动记录可编辑 / 删除）于 2026-12-23 补充验收；v1.2.6（统计页 UI 升级与总专注时长主卡）于 2026-12-24 补充验收；v1.2.7（常驻倒计时圆球浮窗、构建期可插拔专属版）于 2026-12-25 补充验收；**v1.2.8（圆球浮窗按需显示并入计时服务、1Hz 节流）于 2026-12-25 补充验收**。
 > 所有截图位于 `docs/qa/` 与 `docs/home-quick-settings/`；v1.2.0 新增截图见 `docs/qa/stats_v120_*.png`、`docs/qa/stats_day_detail_sheet.png`、`docs/qa/stats_heatmap_detail_sheet.png`、`docs/qa/stats_hour_detail_sheet.png`、`docs/qa/alarm_fallback_notification.png`；v1.2.1 修复对比见 `docs/qa/stats_detail_landscape_before.png`、`stats_detail_landscape_after.png`、`stats_recent_crossday.png`、`stats_detail_crossday_portrait.png`；v1.2.2 后台结束提醒证据见 `docs/qa/v122_bg_notification.png`、`docs/qa/v122_break_notification.png`；v1.2.3 数据备份与迁移证据见 `docs/qa/v123_settings_data.png`、`docs/qa/v123_import_confirm.png`、`docs/qa/v123_restored_stats.png`；v1.2.4 手动补记证据见 `docs/qa/v124_manual_sheet.png`、`v124_manual_validation.png`、`v124_manual_saved.png`、`v124_manual_task_picker.png`、`v124_stats_top.png`、`v124_task_progress.png`、`v124_detail_manual.png`、`v124_empty_state_fab.png`、`v124_import_restored_stats.png`、`v124_import_recent.png`；v1.2.5 手动记录编辑与删除证据见 `docs/qa/v125_recent_list_edit_hint.png`、`v125_edit_sheet.png`、`v125_edited_saved.png`、`v125_detail_reopened_after_edit.png`、`v125_delete_confirm.png`、`v125_stats_after_delete.png`、`v125_transfer_task_counts.png`、`v125_import_restored.png`、`v125_import_restored_stats.png`；v1.2.6 统计页 UI 升级证据见 `docs/qa/v126_stats_top.png`、`v126_stats_charts.png`、`v126_stats_recent.png`、`v126_stats_dark_top.png`、`v126_stats_dark_charts.png`、`v126_stats_empty.png`、`v126_detail_sheet.png`、`v126_after_add.png`、`v126_timer_nav.png`；v1.2.7 常驻倒计时圆球与浮窗设置证据见 `docs/qa/v127_settings_floating.png`、`docs/qa/v127_orb_home.png`、`docs/qa/v127_orb_expanded.png`、`docs/qa/v127_orb_over_clock.png`（v1.2.7 历史行为）；**v1.2.8 圆球浮窗按需显示证据见 `docs/qa/v128_idle_home.png`、`v128_running_home_orb.png`、`v128_expanded.png`、`v128_paused.png`、`v128_after_skip.png`、`v128_open_app.png`、`v128_dragged_right.png`、`v128_expanded_right.png`、`v128_settings_floating.png`、`v128_settings_off.png`、`v128_disabled_home.png`、`v128_stopped_home.png`、`v128_orb_reenabled.png`**；APK 位于 `dist/`。
