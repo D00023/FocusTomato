@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -73,11 +75,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.focus.tomato.AppContainer
 import com.focus.tomato.R
+import com.focus.tomato.edition.EditionHooks
 import com.focus.tomato.domain.model.AppSettings
 import com.focus.tomato.domain.model.DailyGoalMode
 import com.focus.tomato.domain.model.Phase
 import com.focus.tomato.domain.model.StatsSummary
 import com.focus.tomato.domain.model.TaskItem
+import com.focus.tomato.domain.model.ThemeMode
 import com.focus.tomato.domain.model.TimerStatus
 import com.focus.tomato.domain.model.TimerUiState
 import com.focus.tomato.domain.model.formatClock
@@ -148,8 +152,9 @@ private fun TimerScreen(
     var showGoalEditor by rememberSaveable { mutableStateOf(false) }
     var showFocusDurationEditor by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val skin: TimerHomeSkin = EditionHooks.timerHomeSkin() ?: OfficialTimerHomeSkin
 
-    FocusScreenBackground {
+    skin.HomeBackground(themeMode = settings.themeMode) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -157,46 +162,18 @@ private fun TimerScreen(
                 .padding(horizontal = 22.dp),
         ) {
             Spacer(Modifier.height(14.dp))
-            TimerHeader(onOpenSettings = onOpenSettings)
+            skin.Header(onOpenSettings = onOpenSettings)
             Spacer(Modifier.height(14.dp))
             NotificationPermissionBanner()
             Spacer(Modifier.height(10.dp))
             ExactAlarmReminderBanner()
             Spacer(Modifier.height(10.dp))
 
-            val (phaseStart, phaseEnd) = phaseGradientColors(state.phase)
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FocusRing(
-                    progress = state.progress,
-                    phase = state.phase,
-                    status = state.status,
-                ) {
-                    RingCenterContent(
-                        phaseLabel = stringResource(when {
-                            state.overtime -> R.string.timing_overtime
-                            state.continuous -> R.string.timing_continuous
-                            else -> phaseLabelRes(state.phase)
-                        }),
-                        timeText = state.clockText,
-                        statusText = when {
-                            state.isRunning && state.continuous -> stringResource(
-                                R.string.timing_blocks, state.finishedBlocks, formatClock(state.remainingMs),
-                            )
-                            state.isRunning && state.overtime -> stringResource(
-                                R.string.timing_extension_total, formatClock(state.activeElapsedMs),
-                            )
-                            else -> statusText(state)
-                        },
-                        cycleIndex = state.cycleIndex,
-                        cycleLength = state.cycleLength,
-                        phaseColor = phaseStart,
-                    )
-                }
-            }
+            skin.TimerDisplay(state)
 
             Spacer(Modifier.height(18.dp))
             if (state.hasOffer) {
-                PrimaryPillButton(
+                skin.PrimaryActionButton(
                     text = stringResource(R.string.timing_offer, state.offerSeconds),
                     onClick = viewModel::startOvertime,
                     icon = Icons.Rounded.PlayArrow,
@@ -207,6 +184,7 @@ private fun TimerScreen(
             }
             TimerControls(
                 state = state,
+                skin = skin,
                 onStart = viewModel::start,
                 onPause = viewModel::pause,
                 onResume = viewModel::resume,
@@ -494,6 +472,7 @@ private fun ExactAlarmReminderBanner() {
 @Composable
 private fun TimerControls(
     state: TimerUiState,
+    skin: TimerHomeSkin,
     onStart: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -504,7 +483,7 @@ private fun TimerControls(
     val colors = FocusTheme.colors
     when (state.status) {
         TimerStatus.IDLE -> {
-            PrimaryPillButton(
+            skin.PrimaryActionButton(
                 text = stringResource(
                     if (state.phase == Phase.FOCUS) R.string.ui_action_start_focus else R.string.ui_action_start_break,
                 ),
@@ -521,7 +500,7 @@ private fun TimerControls(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PrimaryPillButton(
+                skin.PrimaryActionButton(
                     text = stringResource(R.string.ui_action_pause),
                     onClick = onPause,
                     icon = Icons.Rounded.Pause,
@@ -555,7 +534,7 @@ private fun TimerControls(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PrimaryPillButton(
+                skin.PrimaryActionButton(
                     text = stringResource(R.string.ui_action_resume),
                     onClick = onResume,
                     icon = Icons.Rounded.PlayArrow,
@@ -928,4 +907,86 @@ private fun weekdayRes(dayOfWeek: Int): Int = when (dayOfWeek) {
     5 -> R.string.ui_weekday_5
     6 -> R.string.ui_weekday_6
     else -> R.string.ui_weekday_7
+}
+
+/**
+ * 官方为当前计时状态生成的显示文案（阶段标签 / 时间 / 状态）。
+ *
+ * 普通皮肤（例如圣诞版的玻璃计时台）直接使用它们，就能随着正式版自动继承
+ * 「超时继续」「连续专注」「已连续 N 个番茄」「已超时总计」等新状态与措辞。
+ */
+@Composable
+internal fun timerDisplayCopy(state: TimerUiState): TimerDisplayCopy = TimerDisplayCopy(
+    phaseLabel = stringResource(
+        when {
+            state.overtime -> R.string.timing_overtime
+            state.continuous -> R.string.timing_continuous
+            else -> phaseLabelRes(state.phase)
+        },
+    ),
+    timeText = state.clockText,
+    statusText = when {
+        state.isRunning && state.continuous -> stringResource(
+            R.string.timing_blocks, state.finishedBlocks, formatClock(state.remainingMs),
+        )
+        state.isRunning && state.overtime -> stringResource(
+            R.string.timing_extension_total, formatClock(state.activeElapsedMs),
+        )
+        else -> statusText(state)
+    },
+)
+
+/**
+ * 官方正式版首页皮肤：与原 appearance 完全一致。
+ * 仅正式版 flavor 使用；专属版的 [TimerHomeSkin] 由外部 `customEditionDir` 提供。
+ */
+internal object OfficialTimerHomeSkin : TimerHomeSkin {
+    @Composable
+    override fun HomeBackground(themeMode: ThemeMode, content: @Composable BoxScope.() -> Unit) {
+        FocusScreenBackground(content = content)
+    }
+
+    @Composable
+    override fun Header(onOpenSettings: () -> Unit) {
+        TimerHeader(onOpenSettings = onOpenSettings)
+    }
+
+    @Composable
+    override fun TimerDisplay(state: TimerUiState) {
+        val (phaseStart, _) = phaseGradientColors(state.phase)
+        val copy = timerDisplayCopy(state)
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            FocusRing(
+                progress = state.progress,
+                phase = state.phase,
+                status = state.status,
+            ) {
+                RingCenterContent(
+                    phaseLabel = copy.phaseLabel,
+                    timeText = copy.timeText,
+                    statusText = copy.statusText,
+                    cycleIndex = state.cycleIndex,
+                    cycleLength = state.cycleLength,
+                    phaseColor = phaseStart,
+                )
+            }
+        }
+    }
+
+    @Composable
+    override fun PrimaryActionButton(
+        text: String,
+        onClick: () -> Unit,
+        modifier: Modifier,
+        icon: ImageVector?,
+        height: Dp,
+    ) {
+        PrimaryPillButton(
+            text = text,
+            onClick = onClick,
+            modifier = modifier,
+            icon = icon,
+            height = height,
+        )
+    }
 }

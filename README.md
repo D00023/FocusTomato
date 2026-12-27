@@ -40,7 +40,7 @@
 - **按比例休息**根据有效专注时长和单次专注、短休息的比例计算，长休息至少取原设定时长，最终受上限约束。**休息结束预提醒**仅在休息时长超过提前量时触发一次。
 - 在统计明细查看暂停次数、累计暂停、最长暂停和最长连续专注。旧记录没有暂停明细。
 
-- **可插拔的专属版扩展（v1.2.7）**：新增 `EditionExtension` 扩展点与 `official`（默认）/ 按需配置的 `custom` product flavor——公共正式版保持原界面与数据；专属版由外部目录在构建期注入首页、统计页顶部插槽与外观，不随公共仓库分发，也不影响正式版的默认行为。
+- **可插拔的专属版扩展（v1.2.7，v1.3.0 扩展）**：新增 `EditionExtension` 扩展点与 `official`（默认）/ 按需配置的 `custom` product flavor——公共正式版保持原界面与数据；专属版由外部目录在构建期注入首页、统计页顶部插槽与外观，不随公共仓库分发，也不影响正式版的默认行为。v1.3.0 补充 `timerHomeSkin()` 首页换肤钩子：专属版可只换背景、问候、主计时显示与主按钮，计时状态、按钮与对话框继续由官方 `TimerRoute` 驱动。
 - **细节到位的体验**：4 种内置提示音与振动反馈、屏幕常亮开关、Material 3 番茄红主题（浅色/深色/跟随系统）、Android 12+ 动态取色、品牌自适应图标与启动页。
 
 ---
@@ -226,7 +226,7 @@ pomodoro-android/
 - **纯逻辑可测试**：`TimerEngine` 与 `StatsCalculator` 不依赖 Android API，计时状态机、统计口径可直接用 JUnit 单测覆盖。
 - **统计口径明确**：番茄数只统计自然完成的专注会话；跳过会留下一条「未完成」记录并计入专注分钟，停止 / 重置不产生记录；专注分钟按会话实际时长累计并向下取整到分钟。
 - **后台圆球**。FloatingOrbPolicy 结合 learning 标记区分两种 IDLE 状态。开启「常驻倒计时圆球」并授权后，首次开始计时再退到后台即可看到圆球。等待手动开始休息或下一轮专注时，圆球仍在。点「结束学习」退出，回到应用内则暂时隐藏。
-- **构建期可插拔（v1.2.7）**：`EditionExtension` 定义 `HomeRoute`、`StatsHeaderSlot`（由 `statsHeaderEnabled` 控制，默认关闭）与 `AppChrome(route): EditionAppChrome?` 扩展点，`official` flavor 的 `EditionHooks` 全部采用默认实现，因此正式版界面与行为不变；公共代码只在 `FocusTomatoApp.kt` 与 `StatsScreen.kt` 调用这些扩展点。`custom` flavor 仅当 `-PcustomEditionDir=<dir>` 提供外部目录时才创建，外部源码 / 资源 / assets 不进入公共仓库。
+- **构建期可插拔（v1.2.7，v1.3.0 扩展）**：`EditionExtension` 定义 `HomeRoute`、`timerHomeSkin(): TimerHomeSkin?`、`StatsHeaderSlot`（由 `statsHeaderEnabled` 控制，默认关闭）与 `AppChrome(route): EditionAppChrome?` 扩展点，`official` flavor 的 `EditionHooks` 全部采用默认实现（`timerHomeSkin()` 返回 null 时使用官方 `OfficialTimerHomeSkin`），因此正式版界面与行为不变；公共代码在 `FocusTomatoApp.kt`、`TimerScreen.kt` 与 `StatsScreen.kt` 调用这些扩展点。`timerHomeSkin()` 是 v1.3.0 起的首选首页换肤方式：`TimerHomeSkin` 只接管背景 `HomeBackground`、顶部问候 `Header`、主计时显示 `TimerDisplay` 与主操作按钮 `PrimaryActionButton` 四个视觉部件，官方 `TimerRoute` / `TimerScreen` 仍是唯一的页面与交互实现，负责计时状态、按钮行为、继续专注 / 超时 / 连续专注、跳过 / 结束学习、任务 / 目标 / 时长设置、权限横幅与全部对话框；皮肤在 `TimerDisplay` 中使用 `timerDisplayCopy(state)` 即可自动获得官方为每个状态准备的阶段标签、时间与状态文案。专属版通常不应再覆盖 `HomeRoute`。`custom` flavor 仅当 `-PcustomEditionDir=<dir>` 提供外部目录时才创建，外部源码 / 资源 / assets 不进入公共仓库。
 
 ---
 
@@ -279,7 +279,7 @@ tools\build.cmd -Task lintDebug
 tools\build.cmd -Task clean
 ```
 
-任务可用值：`compileDebugKotlin`（默认）、`assembleDebug`、`assembleRelease`、`testDebugUnitTest`、`lintDebug`、`clean`；`-Edition` 可选 `official`（默认）/ `custom`，其他 Gradle 参数可通过 `-ExtraArgs` 传递。`tools/build.ps1` 会把短任务名映射到 flavor 限定任务（如 `assembleRelease` → `assembleOfficialRelease` / `assembleCustomRelease`）；`custom` flavor 仅在传入 `-PcustomEditionDir=<dir>` 时配置，`tools/build.cmd` 原样透传所有参数。两版使用同一 `applicationId`（`com.focus.tomato`）、同一签名、同一 `versionCode 11` / `versionName 1.2.8`，可覆盖升级并保留数据。正式版不传 `-PcustomEditionDir`，只编 `official`；公共仓库只包含 `official` 实现。
+任务可用值：`compileDebugKotlin`（默认）、`assembleDebug`、`assembleRelease`、`testDebugUnitTest`、`lintDebug`、`clean`；`-Edition` 可选 `official`（默认）/ `custom`，其他 Gradle 参数可通过 `-ExtraArgs` 传递。`tools/build.ps1` 会把短任务名映射到 flavor 限定任务（如 `assembleRelease` → `assembleOfficialRelease` / `assembleCustomRelease`）；`custom` flavor 仅在传入 `-PcustomEditionDir=<dir>` 时配置，`tools/build.cmd` 原样透传所有参数。两版使用同一 `applicationId`（`com.focus.tomato`）、同一签名、同一 `versionCode 12` / `versionName 1.3.0`，可覆盖升级并保留数据。正式版不传 `-PcustomEditionDir`，只编 `official`；公共仓库只包含 `official` 实现。
 
 **产物路径**
 

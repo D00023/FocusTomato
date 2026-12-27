@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.focus.tomato.AppContainer
+import com.focus.tomato.ui.timer.TimerHomeSkin
 import com.focus.tomato.ui.timer.TimerRoute
 
 /**
@@ -27,14 +28,28 @@ interface EditionExtension {
     /**
      * 首页（番茄钟 tab）的完整页面。
      *
-     * 默认实现就是官方 [TimerRoute]：负责创建首页 ViewModel、展示计时环、任务选择与目标设置等。
-     * 专属版可替换成自己的首页布局（例如换背景、问候语和主视觉），但仍应通过
-     * [AppContainer.timer] / [AppContainer.settingsRepository] 等容器能力驱动同一套计时逻辑。
+     * 默认实现就是官方 [TimerRoute]。**通常不需要覆盖它**：只想改变首页外观时请实现
+     * [timerHomeSkin]，这样专属版会继续复用官方首页的全部状态、操作与后续新功能。
+     * 仅在需要完全不同的页面结构/交互时才覆盖本方法，并自行负责创建 ViewModel 与计时联动。
      */
     @Composable
     fun HomeRoute(container: AppContainer, onOpenSettings: () -> Unit) {
         TimerRoute(container = container, onOpenSettings = onOpenSettings)
     }
+
+    /**
+     * 首页的可选「皮肤」；返回 null 时使用官方 [TimerRoute] 的默认外观。
+     *
+     * 非 null 时，官方 [TimerRoute] / `TimerScreen` 仍是唯一的页面实现：它负责计时状态、按钮与
+     * 交互、任务/目标/时长编辑、权限提示以及全部对话框；只把背景、顶部问候区、主计时显示与
+     * 主操作按钮这四个视觉部件交给 [TimerHomeSkin]。因此正式版新增的首页流程（如 v1.3.0 的
+     * 继续专注、连续专注、超时继续、结束学习）在专属版中自动生效，专属版只保留自己的皮肤与资源。
+     *
+     * 皮肤实现应保持动态依赖最新公共版状态：例如用 `timerDisplayCopy(state)` 获取官方为每个
+     * 状态生成的阶段/时间/状态文案，而不要硬编码旧版的计时文字或按钮布局。
+     */
+    @Composable
+    fun timerHomeSkin(): TimerHomeSkin? = null
 
     /**
      * 统计页顶部是否有一个通栏的专属标题区域。
